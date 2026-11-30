@@ -300,8 +300,8 @@ test('the details give the permission, the usage, the compaction and the summary
   const id = (name: string) => (byName(s, name) as Node).id
   assert.match(renderBody(s, view({ selected: id('Bash') })), /permission asked you, waited 4\.7s/)
   const prompt = renderBody(s, view({ selected: (s.nodes[0] as Node).id }))
-  assert.match(prompt, /reported in 4\.8k tok \(4\.0k tok cached\) · out 520 tok · subagents not included/)
-  assert.match(prompt, /model opus-5-5/)
+  assert.match(prompt, /Reported<\/span><span class="mv">in 4\.8k tok \(4\.0k tok cached\) · out 520 tok · subagents not included/)
+  assert.match(prompt, /Model<\/span><span class="mv">opus-5-5/)
   const compact = renderBody(s, view({ selected: id('Compact') }))
   assert.match(compact, /auto · 180k → 12k tok \(−93%\)/)
   assert.match(compact, /The user asked\./)
@@ -474,6 +474,6 @@ test('a note opens in the details with its text, named for what it is; a subagen
   const thought = s.nodes.find(n => n.name === 'Thinking') as Node
   const html = renderBody(s, view({ selected: thought.id }))
   assert.match(html, /THINKING/)
-  assert.match(html, /the model's thinking between calls/)
+  assert.match(html, /the model(?:'|&#39;)s thinking between calls/)
   assert.match(html, /Where is the config read\?/)
 })

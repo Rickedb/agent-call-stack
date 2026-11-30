@@ -192,10 +192,10 @@ test('the transcript path is read from the events that carry it, and shown with 
   assert.equal(compact?.transcript, '/t/compact.jsonl')
 
   const html = renderBody(s, view({ selected: prompt!.id }))
-  assert.match(html, /transcript \/t\/s\.jsonl/)
-  assert.match(html, /data-act="copyTranscript" data-id="[^"]+"[^>]*>Copy transcript path</)
+  assert.match(html, /Transcript<\/span><span class="mv transcript"><span class="mono"[^>]*>\/t\/s\.jsonl/)
+  assert.match(html, /data-act="copyTranscript" data-id="[^"]+"[^>]*>Copy path</)
   // A row with none shows none.
-  assert.doesNotMatch(renderBody(s, view({ selected: s.nodes[3]?.id ?? '' })), /Copy transcript path/)
+  assert.doesNotMatch(renderBody(s, view({ selected: s.nodes[3]?.id ?? '' })), /Copy path/)
 })
 
 test('a tool call start carries what it touched', () => {

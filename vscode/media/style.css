@@ -92,7 +92,14 @@ hr { border: 0; border-top: 1px solid var(--vscode-panel-border); margin: 12px 0
 .modal-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--vscode-panel-border); }
 .modal-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .modal-body { padding: 10px 12px; overflow: auto; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
-.modal-arg { white-space: pre-wrap; word-break: break-word; }
+.modal-arg { white-space: pre-wrap; word-break: break-word; font-weight: 600; line-height: 1.4; padding-bottom: 8px; border-bottom: 1px solid var(--vscode-panel-border); }
+/* The facts of a row: a label and its value, the labels lined up. */
+.mfacts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 14px; line-height: 1.4; }
+.mk { color: var(--vscode-descriptionForeground); }
+.mv { min-width: 0; word-break: break-word; }
+.mv.transcript { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.mono { font-family: var(--vscode-editor-font-family, monospace); font-size: .92em; word-break: break-all; }
+.mnote { font-size: .92em; line-height: 1.4; }
 .modal-foot { display: flex; justify-content: flex-end; padding: 8px 12px; border-top: 1px solid var(--vscode-panel-border); }
 
 /* The summary of a finished prompt, under its rows. */

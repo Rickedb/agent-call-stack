@@ -100,7 +100,7 @@ test('notes are attached once to their prompt, ordered with calls, and omitted f
     const readAt = html.indexOf('Read')
     const finalAt = html.indexOf('The file is valid.')
     assert.ok(thinkingAt > 0 && thinkingAt < readAt && readAt < finalAt)
-    assert.match(renderBody(s, view({ selected: notes[0]?.id ?? '', now: T('14.000') })), /the model's thinking between calls/)
+    assert.match(renderBody(s, view({ selected: notes[0]?.id ?? '', now: T('14.000') })), /the model(?:'|&#39;)s thinking between calls/)
     assert.equal(reportOf(prompts[0] as Node, s.nodes.filter(n => n.parent === prompts[0]?.id), T('14.000'))?.calls, 1)
     assert.match(html, /<span class="tint-tool">✓ 2<\/span>/)
   } finally {
