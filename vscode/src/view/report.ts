@@ -1,4 +1,4 @@
-import { reportOf } from '../stats'
+import { reportOf, tallyText } from '../stats'
 import type { Node } from '../types'
 import { button, clip, dur, esc, modelName, tint, tokCount } from './format'
 import type { Ctx } from './types'
@@ -53,9 +53,10 @@ export const report = (c: Ctx, top: Node): string => {
     a.count
       ? fact(
           'Subagents',
-          `${a.count} ${a.count === 1 ? 'subagent' : 'subagents'}${a.failed ? ` (${a.failed} failed)` : ''}${a.longest ? ` · longest ${named(a.longest)} ${dur(took(a.longest))}` : ''}`,
+          `${a.count} ${a.count === 1 ? 'subagent' : 'subagents'}${a.failed ? ` (${a.failed} failed)` : ''}${a.types.length ? ` · ${tallyText(a.types)}` : ''}${a.longest ? ` · longest ${named(a.longest)} ${dur(took(a.longest))}` : ''}`,
         )
       : '',
+    r.skills.length ? fact('Skills', tallyText(r.skills)) : '',
     ...r.errors
       .slice(0, MAX_ERRORS)
       .map(f => fact('Error', `${f.node.kind === 'prompt' ? 'the prompt' : named(f.node)} — ${f.why}`, '', 'tint-err')),

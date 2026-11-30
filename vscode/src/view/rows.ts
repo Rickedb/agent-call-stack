@@ -2,7 +2,7 @@ import type { Node } from '../types'
 import { slowestOf, timesOf } from './context'
 import { toolArg, toolName } from '../names'
 import { MAX_RESOURCES, openId, resourcesOf, type Resource } from '../resources'
-import { clip, delta, dur, esc, icon, mark, modelName, RES_GLYPH, sizeOf, span, tint, tokText } from './format'
+import { clip, delta, dur, esc, icon, mark, modelName, resGlyph, sizeOf, span, tint, tokText } from './format'
 import { report } from './report'
 import type { Ctx, Lane, Place } from './types'
 
@@ -64,7 +64,7 @@ export const section = (c: Ctx, top: Node): string => {
             res.kind === 'more'
               ? `<span class="dim">${esc(res.label)}</span>`
               : `<button class="label" data-act="select" data-id="${esc(res.id)}" title="${esc(clip(res.full, 400))}">
-            <span class="dim">${RES_GLYPH[res.kind]}</span>
+            <span class="dim">${resGlyph(res)}</span>
             <span class="res-name${res.kind === 'command' ? ' mono' : ''}">${esc(res.label)}</span>
             <span class="dim">${esc(res.op)}</span>${delta(res.added, res.removed)}
           </button>`

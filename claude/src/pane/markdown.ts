@@ -1,6 +1,6 @@
 import type { Node } from '../../types'
 import { clip, dur, fmtTokens, modelName, tokCount, tokExact } from '../format'
-import type { Report } from '../stats'
+import { tallyText, type Report } from '../stats'
 
 // Table cells and inline code must not break the markdown around them.
 const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\s+/g, ' ').trim()
@@ -44,9 +44,10 @@ export const reportMarkdown = (title: string, top: Node, r: Report): string => {
   if (r.agents.count) {
     const a = r.agents
     out.push(
-      `- **Subagents:** ${a.count}${a.failed ? ` (${a.failed} failed)` : ''}${a.longest ? ` · longest ${call(a.longest)} ${took(a.longest)}` : ''}`,
+      `- **Subagents:** ${a.count}${a.failed ? ` (${a.failed} failed)` : ''}${a.types.length ? ` · ${tallyText(a.types)}` : ''}${a.longest ? ` · longest ${call(a.longest)} ${took(a.longest)}` : ''}`,
     )
   }
+  if (r.skills.length) out.push(`- **Skills:** ${tallyText(r.skills)}`)
 
   if (r.perms) {
     const p = r.perms

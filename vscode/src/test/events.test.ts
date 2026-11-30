@@ -236,10 +236,10 @@ test('a call shows what it involved under its row, in the tree and the waterfall
   }
   // The chat's text shows them too.
   const text = renderText(s, t + 500)
-  assert.match(text, /◦ login\.ts read/)
-  assert.match(text, /◦ login\.ts edit \+2 −1/)
-  assert.match(text, /↗ x\.dev\/docs\/auth fetch/)
-  assert.match(text, /└─ \$ npm test run/)
+  assert.match(text, /📖 login\.ts read/)
+  assert.match(text, /✏️ login\.ts edit \+2 −1/)
+  assert.match(text, /🌐 x\.dev\/docs\/auth fetch/)
+  assert.match(text, /└─ ❯_ npm test run/)
   // A click on the file shows its whole path, the calls that involved it, and a way to the call.
   const modalHtml = renderBody(s, view({ selected: `res:${edit.id}:0` }))
   assert.match(modalHtml, /class="modal-arg">\/p\/src\/login\.ts</)

@@ -99,3 +99,23 @@ test('a call has the icon of what it did, and an unmapped call keeps the tool ic
   assert.equal(icon(call({ name: 'mcpish', touch: undefined })), '🔧')
   assert.equal(icon({ ...call({}), kind: 'prompt' }), '💬')
 })
+
+test('a Skill call has an icon of its own, whatever the case of the tool name', () => {
+  const call = (name: string): Node => ({ id: name, kind: 'tool', name, arg: 'demo', status: 'ok', start: 0, end: 1 })
+  assert.equal(toolOp(call('Skill')), 'skill')
+  assert.equal(toolOp(call('skill')), 'skill')
+  assert.notEqual(toolOp(call('Read')), 'skill')
+})
+
+test('a skill call is named by its skill, from its argument or else its input', () => {
+  const call = (over: Partial<Node>): Node => ({ id: 'k', kind: 'tool', name: 'skill', arg: '', status: 'ok', start: 0, end: 1, ...over })
+  assert.equal(toolName(call({ arg: 'call-tree-demo' })), 'call-tree-demo')
+  assert.equal(toolArg(call({ arg: 'call-tree-demo' })), '')
+  // A call recorded before the argument was kept: the skill is read from the input.
+  assert.equal(toolName(call({ input: 'skill: call-tree-demo-shell' })), 'call-tree-demo-shell')
+  assert.equal(toolName(call({ input: '{"skill":"simplify","args":"x"}' })), 'simplify')
+  // Nothing to read: the tool's own name.
+  assert.equal(toolName(call({})), 'skill')
+  // Another tool is not a skill, whatever its input says.
+  assert.equal(toolName(call({ name: 'Read', input: 'skill: x' })), 'Read')
+})

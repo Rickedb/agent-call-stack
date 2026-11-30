@@ -6,7 +6,7 @@ import { sequenceHtml } from './sequence'
 import { compactLine, permLine } from './tags'
 import { promptOf, timesOf } from './context'
 import { modelOf } from '../stats'
-import { button, delta, dur, esc, icon, mark, modelName, RES_GLYPH, span, statusWord, tint, tokExact, tokText } from './format'
+import { button, delta, dur, esc, icon, mark, modelName, resGlyph, span, statusWord, tint, tokExact, tokText } from './format'
 import type { Ctx } from './types'
 
 /**
@@ -71,7 +71,7 @@ export const resourceModal = (c: Ctx, call: Node, r: Resource): string => {
   const same = callsOn(c.below(promptOf(c, call)), r)
   const added = same.reduce((n, x) => n + x.added, 0)
   const removed = same.reduce((n, x) => n + x.removed, 0)
-  const title = `${RES_GLYPH[r.kind]} ${r.label}`
+  const title = `${resGlyph(r)} ${r.label}`
   return `<div class="overlay">
     <div class="backdrop" data-act="close"></div>
     <div class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}" tabindex="-1">

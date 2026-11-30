@@ -366,7 +366,7 @@ test('a finished prompt ends with its summary, a running one has none', async ($
   }
   expect(await ui.find({ type: 'Text', text: /Heaviest\s+Grep\s+~1\.0k tok/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /in ~10 tok · out ~1\.0k tok · total ~1\.0k tok \(estimated\)/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /1 subagent · longest Explore 1\.8s/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /1 subagent · Explore · longest Explore 1\.8s/ })).toBeDefined()
   await ui.unmount()
 
   // While the prompt runs there is none.
@@ -403,6 +403,22 @@ test('the summary counts calls by tool, tokens, time in calls, and skips history
   expect(reportOf(top, [], 20_000)).toBeUndefined()
 })
 
+test('the summary says which skills were loaded and which kinds of subagent ran', () => {
+  const n = (id: string, kind: 'tool' | 'agent', name: string, arg: string, over = {}) =>
+    ({ id, parent: 'p', kind, name, arg, status: 'ok' as const, start: 0, end: 1000, ...over })
+  const top = { id: 'p', kind: 'prompt' as const, name: 'Prompt', arg: '', status: 'ok' as const, start: 0, end: 10_000 }
+  const r = reportOf(top, [
+    n('s1', 'tool', 'Skill', 'frontend-design'),
+    n('s2', 'tool', 'Skill', 'frontend-design'),
+    n('s3', 'tool', 'Skill', 'simplify', { status: 'err' as const }),
+    n('s4', 'tool', 'Skill', ''),
+    n('a1', 'agent', 'Explore', ''),
+    n('a2', 'agent', 'Explore', ''),
+    n('a3', 'agent', 'Plan', '', { status: 'err' as const }),
+  ], 20_000)!
+  expect(r.skills).toEqual([{ name: 'frontend-design', count: 2, failed: 0 }, { name: 'simplify', count: 1, failed: 1 }])
+  expect(r.agents.types).toEqual([{ name: 'Explore', count: 2, failed: 0 }, { name: 'Plan', count: 1, failed: 1 }])
+})
 test('a prompt and its subagent show the model they ran on', async ($, on) => {
   on('command.register', () => ({ value: { command: 'call-stack' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
@@ -476,7 +492,7 @@ test('the summary copies as markdown', async ($, on) => {
   const md = copied[0] ?? ''
   expect(md).toMatch(/^## Prompt 1 summary\n/)
   expect(md).toMatch(/- \*\*Tool calls:\*\* 4 \(1 failed\) · took 2\.0s/)
-  expect(md).toMatch(/- \*\*Subagents:\*\* 1 · longest Explore 1\.8s/)
+  expect(md).toMatch(/- \*\*Subagents:\*\* 1 · Explore · longest Explore 1\.8s/)
   // The table has a row a tool, and nothing in a name or argument breaks it.
   expect(md).toMatch(/\| Tool \| Calls \| Avg \| Total \| Tokens \(est\.\) \|\n\| --- \| ---: \| ---: \| ---: \| ---: \|\n/)
   expect(md).toMatch(/\| Bash \(1 failed\) \| 2 \|/)
@@ -915,16 +931,16 @@ test('a call shows what it involved under its row, in the tree and the waterfall
   for (const view of ['view-tree', 'view-waterfall']) {
     await ui.press({ key: view })
     // A file is shown by its name only, with what was done to it; an address without its scheme; a command whole.
-    expect((await ui.findAll({ type: 'Button' })).filter(b => /^◦ login\.ts (read|edit)/.test(b.text ?? '')).map(b => b.text)).toEqual([
-      '◦ login.ts read',
-      '◦ login.ts edit +2 −1',
+    expect((await ui.findAll({ type: 'Button' })).filter(b => /^[≡✎] login\.ts (read|edit)/.test(b.text ?? '')).map(b => b.text)).toEqual([
+      '≡ login.ts read',
+      '✎ login.ts edit +2 −1',
     ])
     expect(await ui.find({ type: 'Button', text: /^↗ x\.dev\/docs\/auth fetch$/ })).toBeDefined()
     expect(await ui.find({ type: 'Button', text: /^\$ npm test run$/ })).toBeDefined()
   }
 
   // A click on the file shows its whole path and every call of the prompt that involved it.
-  const file = await ui.find({ type: 'Button', text: /^◦ login\.ts edit/ })
+  const file = await ui.find({ type: 'Button', text: /^✎ login\.ts edit/ })
   await ui.press({ key: file?.key ?? '' })
   expect(await ui.find({ type: 'Text', text: /^\/p\/src\/login\.ts$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /2 calls in this prompt/ })).toBeDefined()
@@ -1004,5 +1020,34 @@ test('a cancelled prompt in a narrow pane keeps its own words: the tag gives way
   const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 52 }, surface: 'desktop' })
   await ui.press({ key: 'open:nc' })
   expect(await ui.find({ type: 'Text', text: /interrupted/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test("a background subagent's result goes on the same prompt, and an agent Claude Code runs by itself is not drawn", async ($, on) => {
+  quiet(on)
+  on('turn.step', async function* (_, e) {
+    return { turnId: e.turnId, index: e.index, answer: 'ok', toolUses: [], stopReason: 'end_turn', usage: null } as never
+  })
+  on('agent.spawn', () => ({ agentId: 'ag1', model: 'claude-haiku-5-5' }) as never)
+  on('tool.call', () => ({ result: {}, text: 'ok' }))
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.turn.start({ text: 'run the demo', turnId: 'p1' })
+  await $.agent.spawn({ subagentType: 'helper', description: 'Run helper', prompt: 'go' } as never)
+  await $.turn.complete({ turnId: 'p1', reason: 'answer', answer: 'running in the background' } as never)
+  // Claude Code's own agent says something after the turn, and is never spawned.
+  for await (const _ of $.turn.step({ turnId: 'internal', agentId: 'internal', index: 0, model: 'claude-haiku-5-5' } as never)) void _
+  await $.turn.complete({ turnId: 'p1', reason: 'answer', answer: 'running in the background' } as never)
+  // The helper's result comes back as a message of its own.
+  await $.turn.start({ text: '<task-notification>\n<task-id>ag1</task-id>\n</task-notification>', turnId: 'p2' })
+  await $.turn.complete({ turnId: 'p2', reason: 'answer', answer: 'the helper says done' } as never)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Button', key: 'open:p1' })).toBeDefined()
+  // One prompt, not two, and one subagent: the helper.
+  expect(await ui.find({ type: 'Button', key: 'open:p2' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /task-notification/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /^subagent\b/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /1 subagent · helper/ })).toBeDefined()
   await ui.unmount()
 })

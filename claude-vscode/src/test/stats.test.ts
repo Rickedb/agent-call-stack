@@ -1,7 +1,7 @@
 import * as assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { reportOf } from '../stats'
+import { reportOf, tallyText } from '../stats'
 import type { Node } from '../types'
 
 const node = (over: Partial<Node> & Pick<Node, 'id' | 'kind' | 'name'>): Node => ({
@@ -81,4 +81,31 @@ test('a call with no end yet has no time, but counts', () => {
   assert.equal(edit?.done, 0)
   assert.equal(edit?.avg, 0)
   assert.equal(r.avg, (1000 + 3000 + 1000) / 3)
+})
+
+test('the summary says which skills were loaded and which kinds of subagent ran', () => {
+  const list = [
+    node({ id: 's1', kind: 'tool', name: 'Skill', arg: 'sgp-architecture-model', parent: 'p', start: 0, end: 100 }),
+    node({ id: 's2', kind: 'tool', name: 'skill', arg: 'sgp-architecture-model', parent: 'p', start: 200, end: 300 }),
+    node({ id: 's3', kind: 'tool', name: 'Skill', arg: 'typescript-setup', parent: 'p', start: 400, end: 500, status: 'err' }),
+    node({ id: 's4', kind: 'tool', name: 'Skill', arg: '', parent: 'p', start: 600, end: 700 }),
+    node({ id: 'a1', kind: 'agent', name: 'Module Owner', parent: 'p', start: 1000, end: 2000 }),
+    node({ id: 'a2', kind: 'agent', name: 'Module Owner', parent: 'p', start: 1000, end: 3000, status: 'err' }),
+    node({ id: 'a3', kind: 'agent', name: 'Explore', parent: 'p', start: 1000, end: 1500 }),
+  ]
+  const r = reportOf(prompt, list, 20_000)
+  assert.ok(r)
+  // A call with no skill named is left out, and the tool's case does not split a skill.
+  assert.deepEqual(r.skills, [
+    { name: 'sgp-architecture-model', count: 2, failed: 0 },
+    { name: 'typescript-setup', count: 1, failed: 1 },
+  ])
+  assert.deepEqual(r.agents.types, [
+    { name: 'Module Owner', count: 2, failed: 1 },
+    { name: 'Explore', count: 1, failed: 0 },
+  ])
+  assert.equal(tallyText(r.skills), 'sgp-architecture-model ×2 · typescript-setup (1 failed)')
+  assert.equal(tallyText(r.agents.types), 'Module Owner ×2 (1 failed) · Explore')
+  // Skills are tool calls; a prompt that loaded none has none to list.
+  assert.deepEqual(reportOf(prompt, below, 20_000)?.skills, [])
 })

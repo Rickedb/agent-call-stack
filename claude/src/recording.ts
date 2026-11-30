@@ -1,5 +1,6 @@
 import type { EngineInterface, On } from 'claude-code'
 
+import type { Node } from '../types'
 import { clip, describe, failureWord, fmtTokens, summarize } from './format'
 import { touchOf } from './touch'
 import { addUsage, guard, keep, patch, patchPerm, settle, upsert } from './nodes'
@@ -17,6 +18,25 @@ async function noteModel($: EngineInterface, id: string, model: string | undefin
 // What the model wrote in one block of a step: its thinking, or a piece of its reply.
 type Block = { name: 'Thinking' | 'Reply'; text: string; start: number; isDrawn: boolean }
 
+// Claude Code hands a background subagent's result back as a message of its own (`<task-notification>`): the
+// model's next turn on the same request, not something the person typed. Its turn goes on the prompt before it.
+const NOTIFICATION = /^\s*<task-notification>/
+const joined = new Map<string, string>()
+const rowOf = (turnId: string) => joined.get(turnId) ?? turnId
+
+// An agent row made for a subagent's note or call before its spawn is seen stays unnamed. One that never got a
+// name or a call of its own, once the prompt ended, was an agent Claude Code runs by itself: it is not drawn.
+const isStray = (list: Node[], n: Node) =>
+  n.kind === 'agent' &&
+  n.name === 'subagent' &&
+  n.arg === '' &&
+  n.inputLen === undefined &&
+  !list.some(c => c.parent === n.id && c.kind !== 'note')
+const withoutStrays = (list: Node[]): Node[] => {
+  const gone = new Set(list.filter(n => isStray(list, n)).map(n => n.id))
+  return gone.size ? list.filter(n => !gone.has(n.id) && !(n.parent && gone.has(n.parent))) : list
+}
+
 // A note is a row under the prompt (or the subagent) whose loop wrote it, drawn running from the block's
 // first piece and settled when the step ends, with its whole text.
 async function putNote(
@@ -28,7 +48,7 @@ async function putNote(
 ) {
   const id = `${at.turnId}:${at.agentId ?? ''}:note:${at.index}:${key}`
   const rootId = await readRoot($)
-  const parent = at.agentId ? `a:${at.agentId}` : at.turnId
+  const parent = at.agentId ? `a:${at.agentId}` : rowOf(at.turnId)
   const text = isDone ? await keep($, id, 'output', b.text) : {}
   const now = Date.now()
   await updateNodes($, list => {
@@ -68,7 +88,7 @@ async function noteStop(
   await updateNodes($, list =>
     upsert(list, {
       id: `${at.turnId}:stop:${at.index}`,
-      parent: at.agentId ? `a:${at.agentId}` : at.turnId,
+      parent: at.agentId ? `a:${at.agentId}` : rowOf(at.turnId),
       kind: 'event',
       name: 'Error',
       arg: what,
@@ -93,6 +113,17 @@ async function ranFor($: EngineInterface, id: string, ms: number | undefined) {
 // and its result, each a row in the state.
 export const recording = (on: On) => {
   on('turn.start', async ($, e, next) => {
+    if (e.agentId === undefined && NOTIFICATION.test(e.text ?? '')) {
+      // A background subagent's result: the prompt that started it goes on, it is not a new one.
+      const prev = await readRoot($)
+      if (prev && (await readNodes($)).some(n => n.id === prev && n.kind === 'prompt')) {
+        joined.set(e.turnId, prev)
+        await guard($, 'prompt', async () => {
+          await updateNodes($, list => list.map(n => (n.id === prev ? { ...n, status: 'run' as const, end: undefined } : n)))
+        })
+        return next(e)
+      }
+    }
     if (e.agentId === undefined) {
       await guard($, 'prompt', async () => {
         const text = await keep($, e.turnId, 'input', e.text)
@@ -121,7 +152,7 @@ export const recording = (on: On) => {
 
   // The model of each response of the prompt's turn; a subagent's is known at its spawn.
   on('turn.step', async function* ($, e, next) {
-    await guard($, 'model', () => noteModel($, e.turnId, e.model))
+    await guard($, 'model', () => noteModel($, rowOf(e.turnId), e.model))
     // The thinking and the text between calls arrive here as the response streams: a row for each block.
     const blocks = new Map<number, Block>()
     const stream = next(e)
@@ -152,7 +183,7 @@ export const recording = (on: On) => {
   })
 
   on('turn.complete', async ($, e, next) => {
-    const id = e.agentId === undefined ? e.turnId : `a:${e.agentId}`
+    const id = e.agentId === undefined ? rowOf(e.turnId) : `a:${e.agentId}`
     await guard($, 'turn end', async () => {
       const status = e.reason === 'answer' ? 'ok' : 'err'
       const text = await keep($, id, 'output', e.answer || `(${e.reason})`)
@@ -181,6 +212,7 @@ export const recording = (on: On) => {
     const out = await next(e)
     // What answered, as the API reports it: the last response's, which a fallback may have changed.
     await guard($, 'model', () => noteModel($, id, out.usage?.model))
+    if (e.agentId === undefined) await guard($, 'agents', () => updateNodes($, withoutStrays))
     return out
   })
 

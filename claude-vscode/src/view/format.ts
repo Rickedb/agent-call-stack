@@ -1,5 +1,6 @@
 import type { Node } from '../types'
 import { toolOp } from '../names'
+import type { Resource } from '../resources'
 
 export const esc = (s: string): string =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
@@ -52,7 +53,7 @@ const KIND_ICON = { prompt: '💬', agent: '🤖', tool: '🔧' } as const
 const NOTE_ICON: Record<string, string> = { Thinking: '🧠', Reply: '🗨️' }
 // What a tool call did, when it is known: a shell command has the terminal's prompt, a file call the
 // icon of reading, editing or writing. Any other call keeps the tool's own.
-const TOOL_ICON: Record<string, string> = { run: '❯_', read: '📖', edit: '✏️', write: '📝', search: '🔍', web: '🌐', mcp: '🔌' }
+const TOOL_ICON: Record<string, string> = { run: '❯_', read: '📖', edit: '✏️', write: '📝', search: '🔍', web: '🌐', mcp: '🔌', skill: '🎓' }
 export const icon = (n: Node): string =>
   n.kind === 'event'
     ? n.name === 'Compact'
@@ -88,8 +89,11 @@ export const delta = (added: number, removed: number): string =>
     ? `<span class="tv-delta" title="Lines added and taken out, from the call's arguments"><span class="tv-add">+${added}</span> <span class="tv-del">−${removed}</span></span>`
     : ''
 
-// A glyph for each kind of thing a call involved.
-export const RES_GLYPH = { file: '◦', link: '↗', command: '$', query: '?', more: '' } as const
+// An icon for each thing a call involved, by what the call did with it, as the rows' own icons say it:
+// a command the terminal's prompt, a file read, edited or written, a folder searched, an address fetched, a search.
+const RES_ICON: Record<string, string> = { read: '📖', edit: '✏️', write: '📝', 'searched in': '📂', touched: '📄' }
+export const resGlyph = (r: Pick<Resource, 'kind' | 'op'>): string =>
+  r.kind === 'command' ? '❯_' : r.kind === 'link' ? '🌐' : r.kind === 'query' ? '🔍' : r.kind === 'more' ? '' : (RES_ICON[r.op] ?? '📄')
 
 export const button = (act: string, label: string, attrs = '', cls = ''): string =>
   `<button class="btn ${cls}" data-act="${act}" ${attrs}>${label}</button>`

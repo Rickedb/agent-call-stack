@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import type { Node } from '../../types'
 import { clip, dur, fmtTokens, modelName, tokCount, tokExact } from '../format'
-import { reportOf, type Report } from '../stats'
+import { reportOf, tallyText, type Report } from '../stats'
 import { toggleShut } from '../state'
 import type { Pane } from './context'
 import { reportMarkdown } from './markdown'
@@ -57,7 +57,7 @@ export function report($: EngineInterface, c: Pane, top: Node) {
   const verdict = r.failed ? `${r.calls} tool calls · ${r.failed} failed` : `${r.calls} tool calls`
   const facts = [
     r.agents.count
-      ? `${r.agents.count} ${r.agents.count === 1 ? 'subagent' : 'subagents'}${r.agents.failed ? ` (${r.agents.failed} failed)` : ''}${r.agents.longest ? ` · longest ${named(r.agents.longest)} ${dur(r.agents.longest.end! - r.agents.longest.start)}` : ''}`
+      ? `${r.agents.count} ${r.agents.count === 1 ? 'subagent' : 'subagents'}${r.agents.failed ? ` (${r.agents.failed} failed)` : ''}${r.agents.types.length ? ` · ${tallyText(r.agents.types)}` : ''}${r.agents.longest ? ` · longest ${named(r.agents.longest)} ${dur(r.agents.longest.end! - r.agents.longest.start)}` : ''}`
       : '',
   ].filter(Boolean)
   const who = (n: Node) => (n.kind === 'prompt' ? 'the prompt' : named(n))
@@ -130,6 +130,7 @@ export function report($: EngineInterface, c: Pane, top: Node) {
           : null}
         {r.usage ? line('Call text', `in ${tokCount(r.input)} · out ${tokCount(r.output)} (estimated, what the calls were given and returned)`) : null}
         {facts.map(f => line('Subagents', f))}
+        {r.skills.length ? line('Skills', tallyText(r.skills)) : null}
         {r.perms
           ? line(
               'Approvals',

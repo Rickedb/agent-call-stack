@@ -7,7 +7,7 @@ export const clip = (s: string, n: number) => {
 }
 
 // The most telling argument of a tool call, whatever the tool.
-const KEYS = ['command', 'file_path', 'pattern', 'url', 'query', 'path', 'description', 'prompt']
+const KEYS = ['skill', 'command', 'file_path', 'pattern', 'url', 'query', 'path', 'description', 'prompt']
 export const summarize = (e: Record<string, unknown>): string => {
   for (const k of KEYS) {
     const v = e[k]

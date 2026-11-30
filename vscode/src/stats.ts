@@ -1,3 +1,4 @@
+import { skillOf } from './names'
 import type { Node } from './types'
 import { clip, sizeOf } from './view/format'
 
@@ -14,6 +15,34 @@ export type Kind = {
   /** Estimated tokens in and out of its calls. */
   tokens: number
 }
+
+/** A name and how often it came up, and how often it failed. */
+export type Tally = { name: string; count: number; failed: number }
+
+/** Counts rows by a name, the most often first. */
+const tally = (rows: Node[], nameOf: (n: Node) => string): Tally[] => {
+  const by = new Map<string, Tally>()
+  for (const n of rows) {
+    const name = nameOf(n)
+    if (!name) continue
+    const one = by.get(name) ?? { name, count: 0, failed: 0 }
+    one.count++
+    if (n.status === 'err') one.failed++
+    by.set(name, one)
+  }
+  return [...by.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+}
+
+/** A tally in a line: `Explore ×2 (1 failed) · Plan`; a name that came up once has no count. */
+export const tallyText = (t: Tally[]): string =>
+  t.map(x => `${x.name}${x.count > 1 ? ` ×${x.count}` : ''}${x.failed ? ` (${x.failed} failed)` : ''}`).join(' · ')
+
+/** The skills a prompt loaded: calls of the `Skill` tool (`skill` for Copilot), by the skill they named. */
+export const skillsOf = (tools: Node[]): Tally[] =>
+  tally(tools.filter(n => n.name.toLowerCase() === 'skill'), skillOf)
+
+/** The kinds of subagent a prompt started (`Explore`, `Module Owner`), by their type. */
+export const agentTypesOf = (agents: Node[]): Tally[] => tally(agents, n => n.name)
 
 /** A row that went wrong, and what the record says of why. */
 export type Fail = { node: Node; why: string }
@@ -40,7 +69,9 @@ export type Report = {
   /** Estimated tokens: what went in (the prompt and every call's input) and out (every call's output and the answer). */
   input: number
   output: number
-  agents: { count: number; failed: number; ms: number; longest?: Node }
+  agents: { count: number; failed: number; ms: number; longest?: Node; /** By type, the most started first. */ types: Tally[] }
+  /** The skills the prompt loaded, the most often first. */
+  skills: Tally[]
   /** The models the prompt ran on (one, for now: Copilot names none for a subagent). */
   models: { model: string; main: boolean; agents: number }[]
   /** Every row under it that failed, and the prompt itself if it did, in the order they happened. */
@@ -170,7 +201,9 @@ export const reportOf = (top: Node, below: Node[], now: number): Report | undefi
       failed: agents.filter(n => n.status === 'err').length,
       ms: agentDone.reduce((t, n) => t + took(n), 0),
       longest: [...agentDone].sort((a, b) => took(b) - took(a))[0],
+      types: agentTypesOf(agents),
     },
+    skills: skillsOf(tools),
     models,
     errors,
     compacts,

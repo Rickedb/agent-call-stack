@@ -9,8 +9,11 @@ import type { Pane, Place, Section } from './context'
 import { sequence } from './sequence'
 import { tagOf } from './tags'
 
-// A glyph for each kind of thing a call involved.
-const GLYPH = { file: '◦', link: '↗', command: '$', query: '?', more: ' ' } as const
+// A glyph for each thing a call involved, by what the call did with it: the same marks as the rows
+// (narrow characters, so the columns hold in every terminal).
+const FILE_GLYPH: Record<string, string> = { read: '≡', edit: '✎', write: '✚' }
+const glyphOf = (r: { kind: string; op: string }) =>
+  r.kind === 'command' ? '$' : r.kind === 'link' ? '↗' : r.kind === 'query' ? '?' : r.kind === 'more' ? ' ' : (FILE_GLYPH[r.op] ?? '◦')
 
 // Lines added and taken out, as text on a color: nothing when neither.
 const lines = (c: Pane, added: number, removed: number) => {
@@ -51,7 +54,7 @@ export function resourceRow($: EngineInterface, c: Pane, s: Section, place: Plac
               <Text dimColor>{r.label}</Text>
             ) : (
               <Button key={`open:${r.id}`} plain onPress={() => void toggleSelected($, r.id)}>
-                <Text dimColor>{`${GLYPH[r.kind]} `}</Text>
+                <Text dimColor>{`${glyphOf(r)} `}</Text>
                 <Text mono={r.kind === 'command'} bold={isPicked} wrap="truncate-end">
                   {r.label}
                 </Text>
@@ -83,7 +86,7 @@ function resourceDetails($: EngineInterface, c: Pane, s: Section, place: Place) 
     <Box flexDirection="column" borderStyle="round" borderColor="subtle" paddingX={1} marginLeft={c.gutter} marginY={1} gap={1}>
       <Box flexDirection="column">
         <Text>
-          <Text bold>{`${GLYPH[r.kind]} ${KIND[r.kind]}`}</Text>
+          <Text bold>{`${glyphOf(r)} ${KIND[r.kind]}`}</Text>
           <Text dimColor>{` · ${r.op} by ${toolName(call)} ${dur(c.span(call))}${tag ? ` · ${tag.text}` : ''}`}</Text>
         </Text>
         <Text mono={r.kind === 'command'}>{r.full}</Text>

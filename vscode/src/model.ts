@@ -51,6 +51,11 @@ export class Session {
     return this.byId.get(id)
   }
 
+  /** The row of a subagent by the id the host's log gives it. */
+  agentRow(agentId: string): string | undefined {
+    return this.agents.get(agentId)
+  }
+
   /** Adds transcript notes once, and only while their prompt or subagent is still in the tree. */
   addNotes(notes: Node[]): void {
     for (const n of notes) {
@@ -387,12 +392,50 @@ export class Session {
 /** Every session the log holds. */
 export class Model {
   sessions = new Map<string, Session>()
+  /** The session that started each subagent, from the start events the parent logged. */
+  private parents = new Map<string, string>()
+  /** What a subagent logged in a session of its own (Copilot gives it one, named by its id), until its parent is known. */
+  private own = new Map<string, Ev[]>()
 
+  /**
+   * A subagent's own calls are logged under a session id that is its agent id, apart from the chat that
+   * started it. They belong under its row in that chat: they are routed there once the chat's start event
+   * for it is seen, and until then (or if it never is) they stay a session of their own.
+   */
   apply(ev: Ev): Session {
+    const agentId = ev.agentId
+    if (agentId && ev.sid === agentId) {
+      const parent = this.parents.get(agentId)
+      if (parent) return this.into(parent, ev)
+      this.own.set(agentId, [...(this.own.get(agentId) ?? []), ev])
+    } else if (agentId && ev.kind === 'agent_start' && !this.parents.has(agentId)) {
+      // A subagent that starts another is one whose own session was already merged: its chat is the home.
+      const home = this.parents.get(ev.sid) ?? ev.sid
+      this.parents.set(agentId, home)
+      const s = this.into(home, ev)
+      const held = this.own.get(agentId)
+      if (held) {
+        this.own.delete(agentId)
+        this.sessions.delete(agentId)
+        for (const e of held) this.into(home, e)
+      }
+      return s
+    }
+    return this.direct(ev)
+  }
+
+  private direct(ev: Ev): Session {
     let s = this.sessions.get(ev.sid)
     if (!s) this.sessions.set(ev.sid, (s = new Session(ev.sid)))
     s.apply(ev)
     return s
+  }
+
+  /** An event of a subagent's own session, told as the chat's: its prompt is the spawn call's, so it is not a prompt. */
+  private into(sid: string, ev: Ev): Session {
+    if (ev.sid === sid) return this.direct(ev)
+    if (ev.kind === 'prompt') return this.sessions.get(sid) ?? this.direct({ ...ev, sid, kind: 'session_start' })
+    return this.direct({ ...ev, sid })
   }
 
   /** Sessions newest first, those of the folders given (all when none). */

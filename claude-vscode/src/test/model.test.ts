@@ -139,3 +139,27 @@ test('sessions are told apart and filtered by folder', () => {
   assert.deepEqual(m.list(['/w/one']).map(s => s.id), ['a'])
   assert.deepEqual(m.list(['/w']).map(s => s.id), ['b', 'a'])
 })
+
+test("a background subagent's result is the same prompt going on, and an agent Claude Code stops by itself is not drawn", () => {
+  const ev = (kind: Ev['kind'], t: number, more: Partial<Ev> = {}): Ev => ({ v: 1, sid: 's', kind, t, ...more })
+  const s = new Session('s')
+  s.apply(ev('prompt', 1000, { arg: 'run the demo' }))
+  s.apply(ev('tool_pre', 2000, { tool: 'Agent', toolUseId: 'sp', arg: 'Run helper', agentType: 'helper' }))
+  s.apply(ev('agent_start', 2100, { agentId: 'ag1', agentType: 'helper' }))
+  s.apply(ev('stop', 3000, { output: 'running in the background' }))
+  // The turn's own stop is followed by a stop of an agent that was never started: nothing to draw.
+  s.apply(ev('agent_stop', 3100, { agentId: 'internal' }))
+  s.apply(ev('tool_pre', 4000, { tool: 'Bash', toolUseId: 'b', agentId: 'ag1', arg: 'ls' }))
+  s.apply(ev('tool_post', 4100, { tool: 'Bash', toolUseId: 'b', agentId: 'ag1', output: 'x' }))
+  s.apply(ev('agent_stop', 5000, { agentId: 'ag1', agentType: 'helper', output: 'done' }))
+  s.apply(ev('prompt', 5100, { arg: '<task-notification>', reason: 'notification' }))
+  s.apply(ev('stop', 6000, { output: 'the helper says done' }))
+  s.apply(ev('agent_stop', 6100, { agentId: 'internal2' }))
+
+  assert.equal(s.nodes.filter(n => n.kind === 'prompt').length, 1)
+  assert.deepEqual(s.nodes.filter(n => n.kind === 'agent').map(n => n.name), ['helper'])
+  const prompt = s.nodes.find(n => n.kind === 'prompt')
+  // It was reopened by the result and ended by the stop after it.
+  assert.equal(prompt?.status, 'ok')
+  assert.equal(prompt?.end, 6000)
+})

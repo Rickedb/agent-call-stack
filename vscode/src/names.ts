@@ -155,12 +155,15 @@ const isShell = (n: Node): n is Node & { touch: { op: 'run'; what: string } } =>
  * count), `bash` or `pwsh` when it runs none, else the tool's own name.
  */
 export const toolName = (n: Node): string => {
+  // A skill is called by its own name, which is what the person wants to see.
+  if (isSkill(n)) return skillOf(n) || n.name
   if (!isShell(n)) return n.name
   return shellOf(n.touch.what)?.program ?? shellKind(n.name, n.touch.what)
 }
 
 /** What follows the name on a row: the rest of the command for a shell call, else what the call was given. */
 export const toolArg = (n: Node): string => {
+  if (isSkill(n) && skillOf(n)) return ''
   if (!isShell(n)) return n.arg
   const s = shellOf(n.touch.what)
   return s ? s.rest : n.arg
@@ -169,9 +172,21 @@ export const toolArg = (n: Node): string => {
 /** A tool an MCP server gave the agent: Claude Code names it `mcp__server__tool`, Copilot `mcp_server_tool`. */
 export const isMcp = (n: Node): boolean => n.kind === 'tool' && /^mcp__?[^_]/i.test(n.name)
 
-/** What a call did, for its icon: an MCP tool is its own kind, the rest from what they touched, so that it holds for any agent's tools. */
-export const toolOp = (n: Node): 'mcp' | 'run' | 'read' | 'edit' | 'write' | 'search' | 'web' | 'other' | undefined =>
-  isMcp(n) ? 'mcp' : n.kind === 'tool' && n.touch ? n.touch.op : undefined
+/** A call that loads a skill: Claude Code's `Skill` tool, Copilot's `skill`. */
+export const isSkill = (n: Node): boolean => n.kind === 'tool' && n.name.toLowerCase() === 'skill'
+
+/** The skill a Skill call loads: its argument, else read from the input it was given (`skill: name`). */
+export const skillOf = (n: Node): string => {
+  if (!isSkill(n)) return ''
+  const named = n.arg.trim()
+  if (named) return named
+  const m = /(?:^|\n|["{,]\s*)"?skill"?\s*[:=]\s*"?([^\s",}]+)/i.exec(n.input ?? '')
+  return m?.[1] ?? ''
+}
+
+/** What a call did, for its icon: a skill and an MCP tool are their own kind, the rest from what they touched, so that it holds for any agent's tools. */
+export const toolOp = (n: Node): 'skill' | 'mcp' | 'run' | 'read' | 'edit' | 'write' | 'search' | 'web' | 'other' | undefined =>
+  isSkill(n) ? 'skill' : isMcp(n) ? 'mcp' : n.kind === 'tool' && n.touch ? n.touch.op : undefined
 
 /** The commands of a shell call as a sequence, for its details: none unless the line holds more than one command. */
 export const sequenceOf = (n: Node): Step[] => {

@@ -184,3 +184,36 @@ test('a prompt that was stopped normally is not marked by a cancel in the log, a
   // Nothing began before it: nothing to mark.
   run(ev({ kind: 'prompt', arg: 'late' })).interrupt(1)
 })
+
+test("a subagent's own session is merged under its row in the chat that started it, whichever came first", () => {
+  const parent = 'chat'
+  const agent = 'ag-1'
+  const mk = (sid: string, kind: Ev['kind'], t: number, more: Partial<Ev> = {}): Ev => ({ v: 1, sid, kind, t, ...more })
+  const own = (m: Model) => {
+    m.apply(mk(agent, 'prompt', 3000, { agentId: agent, agentType: 'helper', arg: 'count tests' }))
+    m.apply(mk(agent, 'tool_pre', 4000, { agentId: agent, tool: 'Bash', toolUseId: 'b1', arg: 'cd vscode && git log' }))
+    m.apply(mk(agent, 'tool_post', 5000, { agentId: agent, tool: 'Bash', toolUseId: 'b1', output: 'ok' }))
+    m.apply(mk(agent, 'agent_stop', 6000, { agentId: agent, agentType: 'helper' }))
+  }
+  const chat = (m: Model) => {
+    m.apply(mk(parent, 'prompt', 1000, { arg: 'go' }))
+    m.apply(mk(parent, 'agent_start', 2000, { agentId: agent, agentType: 'helper' }))
+  }
+  for (const order of ['chat first', 'agent first']) {
+    const m = new Model()
+    if (order === 'chat first') (chat(m), own(m))
+    else (own(m), chat(m))
+    assert.deepEqual([...m.sessions.keys()], [parent], order)
+    const s = m.sessions.get(parent)!
+    const a = s.nodes.find(n => n.kind === 'agent')
+    assert.equal(a?.name, 'helper', order)
+    assert.equal(a?.status, 'ok', order)
+    // The call hangs under the subagent, and the subagent's prompt is not a second prompt.
+    assert.equal(s.nodes.find(n => n.kind === 'tool')?.parent, a?.id, order)
+    assert.equal(s.nodes.filter(n => n.kind === 'prompt').length, 1, order)
+  }
+  // A subagent whose chat is never seen stays a session of its own.
+  const lone = new Model()
+  own(lone)
+  assert.deepEqual([...lone.sessions.keys()], [agent])
+})

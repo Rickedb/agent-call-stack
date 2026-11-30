@@ -42,6 +42,7 @@ const first = (o: Rec, ...keys: string[]): unknown => {
 
 // The most telling argument of a tool call, whatever the tool.
 const KEYS = [
+  'skill',
   'command',
   'filePath',
   'file_path',
@@ -379,6 +380,9 @@ export const normalize = (event: string, p: Rec, now: number): Ev | null => {
       const text = str(p.prompt) ?? ''
       ev.arg = clip(text || '(continued turn)', 160)
       ev.input = text
+      // Claude Code hands a background subagent's result back as a message of its own: the model's next turn
+      // on the same request, not something the person typed.
+      if (/^\s*<task-notification>/.test(text)) ev.reason = 'notification'
       break
     }
     case 'session_start':
@@ -443,7 +447,7 @@ export const normalize = (event: string, p: Rec, now: number): Ev | null => {
 
       if (isSpawnTool(tool)) {
         ev.arg = clip(String(args.description ?? args.name ?? ''), 160)
-        const sub = str(first(args, 'subagent_type', 'agentName', 'agent_name', 'agent'))
+        const sub = str(first(args, 'subagent_type', 'agent_type', 'agentName', 'agent_name', 'agent'))
         if (sub) ev.agentType = sub
         if (kind === 'tool_pre') ev.input = String(args.prompt ?? describe(args))
       } else {

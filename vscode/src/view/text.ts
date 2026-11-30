@@ -4,7 +4,7 @@ import { MAX_RESOURCES, resourcesOf } from '../resources'
 import { reportOf } from '../stats'
 import type { Node } from '../types'
 import { index } from './context'
-import { clip, dur, icon, mark, modelName, RES_GLYPH, sizeOf, span, tokCount, tokText } from './format'
+import { clip, dur, icon, mark, modelName, resGlyph, sizeOf, span, tokCount, tokText } from './format'
 
 /**
  * The tree as plain text, for a chat reply (`@callstack`): the stack of what runs
@@ -47,7 +47,7 @@ export const renderText = (s: Session | undefined, now: number): string => {
       const items = [
         ...shown.map(r => {
           const lines = r.added || r.removed ? ` +${r.added} −${r.removed}` : ''
-          return `${RES_GLYPH[r.kind]} ${clip(r.label, 80)} ${r.op}${lines}`
+          return `${resGlyph(r)} ${clip(r.label, 80)} ${r.op}${lines}`
         }),
         ...(res.length > shown.length ? [`+${res.length - shown.length} more`] : []),
       ]

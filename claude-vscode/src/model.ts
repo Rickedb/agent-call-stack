@@ -208,6 +208,14 @@ export class Session {
 
   private prompt(ev: Ev): void {
     if (ev.agentId) return
+    // A background subagent's result: the prompt that started it goes on, it is not a new one.
+    const prev = this.byId.get(this.root)
+    if ((ev.reason === 'notification' || /^\s*<task-notification>/.test(ev.input ?? ev.arg ?? '')) && prev?.kind === 'prompt') {
+      this.stopped.delete(prev.id)
+      prev.status = 'run'
+      delete prev.end
+      return
+    }
     this.finishRoot(ev.t, 'ok')
     this.root = this.add({
       kind: 'prompt',
@@ -467,6 +475,9 @@ export class Session {
   }
 
   private agentStop(ev: Ev): void {
+    // Claude Code also stops agents of its own (it never starts them as subagents of the prompt) after each
+    // turn: one never seen, with no type and no answer, has nothing to draw.
+    if (ev.agentId && !this.agents.has(ev.agentId) && !ev.agentType && !ev.output && !this.byId.has(`a:${ev.agentId}`)) return
     this.ensureRoot(ev.t)
     let node = ev.agentId ? this.byId.get(this.agents.get(ev.agentId) ?? '') : undefined
     if (!node) {

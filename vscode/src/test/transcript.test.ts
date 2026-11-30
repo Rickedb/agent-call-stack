@@ -163,3 +163,37 @@ test('a prompt cancelled before any Stop names no log, so the reader finds the s
     else process.env.COPILOT_HOME = before
   }
 })
+
+test("a subagent's thinking and reply, found in the main log, go under its row and not under the prompt", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'copilot-transcript-'))
+  try {
+    const transcript = path.join(dir, 'session.jsonl')
+    const line = (type: string, timestamp: string, data: object, id: string, agentId?: string) =>
+      JSON.stringify({ id, type, timestamp: `2026-01-01T00:00:${timestamp}Z`, data, ...(agentId ? { agentId } : {}) })
+    fs.writeFileSync(
+      transcript,
+      lines(
+        line('assistant.message', '02.000', { content: 'I will ask the helper.' }, 'main-1'),
+        line('assistant.message', '05.000', { reasoningText: 'Count the tests.', content: 'Found 4 test files.' }, 'sub-1', 'ag1'),
+        // An agent the tree never drew is not the prompt's: its words are left out.
+        line('assistant.message', '06.000', { content: 'Hidden helper.' }, 'sub-2', 'unknown'),
+        line('assistant.message', '08.000', { content: 'All done.' }, 'main-2'),
+      ),
+    )
+    const s = new Session('s')
+    const ev = (kind: Ev['kind'], t: string, more: Partial<Ev> = {}): Ev => ({ v: 1, sid: 's', kind, t: T(t), ...more })
+    s.apply(ev('prompt', '00.000', { arg: 'go' }))
+    s.apply(ev('agent_start', '03.000', { agentId: 'ag1', agentType: 'call-tree-demo-helper' }))
+    s.apply(ev('agent_stop', '07.000', { agentId: 'ag1', agentType: 'call-tree-demo-helper' }))
+    s.apply(ev('stop', '09.000', { transcript }))
+    new TranscriptReader().apply(s)
+    const agent = s.nodes.find(n => n.kind === 'agent')
+    const prompt = s.nodes.find(n => n.kind === 'prompt')
+    const notes = s.nodes.filter(n => n.kind === 'note')
+    assert.deepEqual(notes.filter(n => n.parent === agent?.id).map(n => n.name), ['Thinking', 'Reply'])
+    assert.deepEqual(notes.filter(n => n.parent === prompt?.id).map(n => n.output), ['I will ask the helper.', 'All done.'])
+    assert.equal(notes.length, 4)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})

@@ -22,6 +22,8 @@ type Note = {
   t: number
   text: string
   len: number
+  /** The subagent that wrote it, when the log says (the host's log holds its subagents' messages too). */
+  agentId?: string
 }
 
 /** Incrementally reads the Copilot transcript records that contain model thinking and reply text. */
@@ -61,20 +63,21 @@ export class ParsedTranscript {
       const data = value.data
       const id = typeof value.id === 'string' ? value.id : `${t}:${this.seq++}`
       const start = this.last > 0 && this.last <= t && t - this.last < NOTE_MAX_MS ? this.last : t
-      this.add(id, 'Thinking', data.reasoningText, start, t)
-      this.add(id, 'Reply', data.content, start, t)
+      const agentId = typeof value.agentId === 'string' && value.agentId ? value.agentId : undefined
+      this.add(id, 'Thinking', data.reasoningText, start, t, agentId)
+      this.add(id, 'Reply', data.content, start, t, agentId)
     }
     // A cancel (Esc, the stop button): the hooks say nothing of it, the agent's log does.
     if (value.type === 'abort' && isRec(value.data) && value.data.reason === 'user_initiated') this.aborts.push(t)
     this.last = t
   }
 
-  private add(id: string, name: Note['name'], text: unknown, start: number, t: number): void {
+  private add(id: string, name: Note['name'], text: unknown, start: number, t: number, agentId?: string): void {
     if (typeof text !== 'string' || !text.trim()) return
     const key = `${id}:${name}`
     if (this.seen.has(key)) return
     this.seen.add(key)
-    this.notes.push({ id: `n:${key}`, name, start, t, text: text.slice(0, NOTE_KEEP), len: text.length })
+    this.notes.push({ id: `n:${key}`, name, start, t, text: text.slice(0, NOTE_KEEP), len: text.length, ...(agentId ? { agentId } : {}) })
   }
 }
 
@@ -139,7 +142,14 @@ export class TranscriptReader {
         const from = p.start - 1000
         const next = prompts[i + 1]
         const to = next ? next.start - 1000 : Infinity
-        for (const n of own) if (n.t >= from && n.t < to) notes.push(noteRow(n, p.id))
+        for (const n of own) {
+          if (n.t < from || n.t >= to) continue
+          // A subagent's words are in the same log: they go under its row, never under the prompt.
+          if (n.agentId) {
+            const agent = s.agentRow(n.agentId)
+            if (agent) notes.push(noteRow(n, agent))
+          } else notes.push(noteRow(n, p.id))
+        }
       })
     }
     const agents = s.nodes.filter(

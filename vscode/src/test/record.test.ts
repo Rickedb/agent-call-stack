@@ -171,3 +171,17 @@ test('the addresses a fetch was given are kept', () => {
   // A search has a query, not an address.
   assert.deepEqual(touchOf('WebSearch', { query: 'tsc noEmit' }), { op: 'web', paths: [], what: 'tsc noEmit' })
 })
+
+test('a Skill call is named by its skill, and a spawn call by agent_type', () => {
+  const skill = normalize('PreToolUse', { session_id: 's', tool_name: 'skill', tool_input: { skill: 'sgp-architecture-model' } }, 1) as Ev
+  assert.equal(skill.tool, 'skill')
+  assert.equal(skill.arg, 'sgp-architecture-model')
+  // Copilot's `task` tool names the custom agent in `agent_type`.
+  const task = normalize(
+    'PreToolUse',
+    { session_id: 's', tool_name: 'task', tool_input: { agent_type: 'Module Owner', name: 'api-ngpx', description: 'Map endpoints', prompt: 'go' } },
+    1,
+  ) as Ev
+  assert.equal(task.agentType, 'Module Owner')
+  assert.equal(task.arg, 'Map endpoints')
+})
