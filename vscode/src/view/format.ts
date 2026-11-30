@@ -1,4 +1,4 @@
-import type { Node } from '../types'
+import type { Node, Usage } from '../types'
 import { toolOp } from '../names'
 import type { Resource } from '../resources'
 
@@ -39,6 +39,32 @@ export const modelName = (m: string): string =>
 
 /** `~340 tok` for a count of estimated tokens. */
 export const tokCount = (tokens: number): string => `~${fmtTokens(tokens)} tok`
+
+/** `340 tok` for a count of tokens the API reported. */
+export const tokExact = (tokens: number): string => `${fmtTokens(tokens)} tok`
+
+const pct = (a: number, b: number): number => (b > 0 ? Math.min(100, Math.round((a / b) * 100)) : 0)
+
+/** What the API reported for the prompt and its subagents: in (cached or not), out, total. */
+export const tokensText = (u: Usage): string => {
+  const sent = u.input + u.cacheRead + u.cacheWrite
+  return `in ${tokExact(sent)} · out ${tokExact(u.output)} · total ${tokExact(sent + u.output)} (reported)`
+}
+
+/** How much of the input the cache served. */
+export const cacheText = (u: Usage): string => {
+  const sent = u.input + u.cacheRead + u.cacheWrite
+  return `${pct(u.cacheRead, sent)}% of input from cache · ${tokExact(u.cacheRead)} read · ${tokExact(u.cacheWrite)} written`
+}
+
+/** The models of a prompt: each with whether the prompt ran on it and how many subagents did. */
+export const modelsText = (models: { model: string; main: boolean; agents: number }[]): string =>
+  models
+    .map(m => {
+      const who = [m.main ? 'prompt' : '', m.agents ? `${m.agents} ${m.agents === 1 ? 'subagent' : 'subagents'}` : ''].filter(Boolean)
+      return `${modelName(m.model)} (${who.join(', ')})`
+    })
+    .join(' · ')
 
 /** `~340 tok`, or `—` for a text there is none of (yet). */
 export const tokText = (n: Node, which: 'input' | 'output'): string => {

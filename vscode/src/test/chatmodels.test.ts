@@ -105,7 +105,7 @@ test('a prompt shows its model, a call says which model called it, and the summa
   const call = s.nodes.find(n => n.name === 'Read')
   assert.match(renderBody(s, view({ selected: call?.id ?? '' })), /called by gpt-4\.1/)
   assert.match(renderBody(s, view({ selected: s.nodes[0]?.id ?? '' })), /model gpt-4\.1/)
-  assert.match(html, /<span class="dim">Models<\/span><span class="val"[^>]*>gpt-4\.1</)
+  assert.match(html, /<span class="dim">Models<\/span><span class="val"[^>]*>gpt-4\.1 \(prompt\)</)
   assert.equal(reportOf(s.nodes[0] as Node, s.nodes.slice(1), t)?.models[0]?.model, 'copilot/gpt-4.1')
   assert.match(summaryMarkdown(s, s.nodes[0]?.id ?? '', t) ?? '', /- \*\*Models:\*\* gpt-4\.1/)
 })

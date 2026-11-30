@@ -5,7 +5,7 @@ import { block } from './blocks'
 import { sequenceHtml } from './sequence'
 import { promptOf, timesOf } from './context'
 import { modelOf } from '../stats'
-import { button, delta, dur, esc, icon, mark, modelName, resGlyph, span, statusWord, tint, tokText } from './format'
+import { button, delta, dur, esc, icon, mark, modelName, resGlyph, span, statusWord, tint, tokExact, tokText } from './format'
 import type { Ctx } from './types'
 
 /**
@@ -33,6 +33,13 @@ export const modal = (c: Ctx, n: Node): string => {
         <div class="dim">started +${dur(n.start - t0)} · took ${dur(took)} · ${Math.min(100, Math.round((took / t1) * 100))}% of prompt</div>
         <div class="dim">${n.kind === 'note' ? `${n.name === 'Thinking' ? "the model's thinking" : 'what the model wrote'} between calls · ${tokText(n, 'output')}` : `input ${tokText(n, 'input')} · output ${tokText(n, 'output')}`}</div>
         ${n.kind === 'note' ? '<div class="dim">read from the transcript: its time is the model\'s, from the line before it to this one</div>' : ''}
+        ${
+          n.usage
+            ? `<div class="dim">${esc(
+                `reported in ${tokExact(n.usage.input + n.usage.cacheRead + n.usage.cacheWrite)} (${tokExact(n.usage.cacheRead)} cached) · out ${tokExact(n.usage.output)}${n.kind === 'prompt' ? ' · subagents not included' : ''}`,
+              )}</div>`
+            : ''
+        }
         ${model && n.kind !== 'event' ? `<div class="dim">${n.model ? 'model' : 'called by'} ${esc(modelName(model))}</div>` : ''}
         ${n.why && n.kind !== 'event' ? `<div class="tint-err">why: ${esc(n.why)}</div>` : ''}
         ${n.compact ? `<div class="dim">${esc(n.compact.trigger || 'compaction')} · the host reports no size, length or summary for it</div>` : ''}

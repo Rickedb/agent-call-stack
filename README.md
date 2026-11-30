@@ -96,7 +96,7 @@ Click a row to open its details in a modal over the view: its state, timing, tok
 
 #### Tokens
 
-Each row shows the size of its output in tokens (`~340 tok`, hover for what it means), and a row's details show both the input and the output. These are estimates, at four characters a token, from the whole text: Copilot's hooks give no token counts. The Claude Code mod shows the same figures, estimated the same way.
+Each row shows the size of its output in tokens (`~340 tok`, hover for what it means), and a row's details show both the input and the output. These are estimates, at four characters a token, from the whole text: the API does not count a call's text on its own. The Claude Code mod shows the same figures, estimated the same way. What the API reported for a prompt and its subagents is in the summary and the details (below).
 
 #### What a call touched
 
@@ -126,7 +126,7 @@ When a prompt has finished and made at least one call, a summary ends its rows (
 - **Calls**: the tool calls, how many failed, how long the prompt took, and how much of that some call was running (overlaps count once).
 - **By tool**: one line per tool, the most called first, with its calls, average time, total time and tokens, and its failures.
 - **Average**, **slowest** and **heaviest** call (the one that moved the most text, in plus out).
-- **Tokens**: in (the prompt and every call's input), out (the answer and every call's output) and the total. Estimates, as above: Copilot's hooks give no token counts. `@callstack` ends with the same figures as text.
+- **Tokens**: in, out and the total, as the API reported them for the prompt and its subagents, read from the agent's log (`session.usage_record`); the **Cache** line says how much input the cache served, and **Call text** is the estimate of what the calls were given and returned. Until the log has them, the line is the estimate (the prompt and every call's input, the answer and every call's output). `@callstack` ends with the same figures as text.
 - **Subagents**: how many, how many failed, which kinds (`Explore ×2 · Module Owner`, by the agent's type or name), and the longest. They are not counted as tool calls, and their time overlaps their own calls.
 - **Skills**: the skills the prompt loaded, by name, with how often and how many failed (`frontend-design ×2 · simplify`). A skill is a call of the `Skill` tool (`skill` in Copilot), shown as an ordinary row named by its skill; the line is left out when there is none.
 - **Compacts** and **Error** lines, as in the section above.
@@ -137,8 +137,8 @@ The summary collapses to its header with a click on `▾ Summary` (`▸` when co
 
 #### Differences from the Claude Code mod
 
-- **Tokens are all estimates.** The Claude Code mod shows what the API reported for a prompt and each subagent, and the cache split; Copilot's hooks carry no usage.
-- **The model is read, not given.** Copilot's hooks carry no model, so a prompt's is read from VS Code's own chat log (`chatSessions/<session id>.jsonl` beside the workspace's storage), the model each request was sent to, and matched to the prompts the hooks saw by order from the newest end. It is shown after the prompt's name, in a call's details ("called by"), and in the summary. That file's format is VS Code's own and not documented, so it can change under us; when the model is not found (or the chat is `auto` and says only that), nothing is shown. A subagent has no model of its own here.
+- **Reported tokens are read, not given.** Copilot's hooks carry no usage, so what the API reported for a prompt (the calls of its own) and for each subagent, with the cache split, is read from the agent's log, the same file as the model. Its `inputTokens` holds the cache's share, which is taken off to give the uncached input. Rows show only estimates; the reported figures are in a prompt's or subagent's details and in the summary. Before the log has a record, or if its format changes, everything is an estimate.
+- **The model is read, not given.** Copilot's hooks carry no model, so it is read from the agent's own log (`~/.copilot/session-state/<session id>/events.jsonl`): each `assistant.message` names the model that wrote it, so a prompt gets the model of its first reply and a subagent the model its own messages name (matched by its `agentId`). It is shown after the prompt's or subagent's name, in a call's details ("called by"), and in the summary. Until the log holds a reply, a prompt shows the model picked in VS Code's chat log (`chatSessions/<session id>.jsonl` beside the workspace's storage), matched to the prompts by order from the newest end; with `auto` that is only a guess. Both files' formats are not documented, so they can change under us; when no model is found, nothing is shown.
 - **No permission verdicts.** The Claude Code mod tags a call that was asked about, denied or not allowed, and tells the person's wait from the tool's run time. Copilot's hooks carry no verdict, so a call that waits for you to approve it shows the wait as part of its time.
 - **Thinner errors and compactions.** No API error kind, no refusal category, no reply cut off at a limit; a compaction has its trigger and instructions but no size, no length, no summary.
 - **No history backfill.** The mod read the chat's earlier messages when it loaded. Here only what happens after the hooks are installed is recorded (the log does survive reloads, so earlier recorded sessions come back).
@@ -297,7 +297,7 @@ Two kinds of figure, told apart in the pane:
 - **Reported** (`4.8k tok`, no `~`): what the API counted for a prompt's turn and for each subagent's own turns, from `turn.complete`. A row's details say it (`reported in 4.8k tok (4.0k tok cached) · out 520 tok`); a prompt's excludes its subagents, which have their own rows. The summary adds them up (input counts what the cache served and wrote too) and says how much came from the cache.
 - **Estimated** (`~340 tok`): what the API does not count per call, so a tool call's input and output, and the text of a prompt or subagent, at four characters a token from the whole text. Each row's output size and a row's details use these, and so does the summary's "Call text" line. A prompt with no reported usage (an interrupt, an API error) falls back to estimating all of it.
 
-The [Copilot port](vscode/README.md) estimates everything: its hooks carry no usage.
+The [Copilot port](vscode/README.md) shows both too: its hooks carry no usage, but the agent's own log does.
 
 #### Models
 

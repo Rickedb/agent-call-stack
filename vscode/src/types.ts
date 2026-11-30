@@ -38,6 +38,8 @@ export type Node = {
   outputFile?: string
   /** The model a prompt was sent to, read from VS Code's chat log (the hooks carry none). */
   model?: string
+  /** What the API reported for a prompt's calls or a subagent's loop, read from the agent's log (the hooks carry none). */
+  usage?: Usage
   /** Why a prompt, a subagent or an event ended badly, in a few words (`interrupted`, `timed out`). */
   why?: string
   /** For a compaction row: what set it off. Copilot's hook says nothing more (not the size, not the summary). */
@@ -46,6 +48,16 @@ export type Node = {
   touch?: Touch
   /** The file Copilot keeps this loop's transcript in, when its hook says (a prompt's end, a subagent, a compaction). */
   transcript?: string
+}
+
+/** Token counts the API reported, read from the agent's log. */
+export type Usage = {
+  /** Input that was not served from, nor written to, the prompt cache. */
+  input: number
+  output: number
+  /** Input served from, and written to, the prompt cache. */
+  cacheRead: number
+  cacheWrite: number
 }
 
 export type EvKind =

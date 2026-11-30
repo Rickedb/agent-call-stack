@@ -4,7 +4,7 @@ import { MAX_RESOURCES, resourcesOf } from '../resources'
 import { reportOf } from '../stats'
 import type { Node } from '../types'
 import { index } from './context'
-import { clip, dur, icon, mark, modelName, resGlyph, sizeOf, span, tokCount, tokText } from './format'
+import { cacheText, clip, dur, icon, mark, modelName, modelsText, resGlyph, sizeOf, span, tokCount, tokensText, tokText } from './format'
 
 /**
  * The tree as plain text, for a chat reply (`@callstack`): the stack of what runs
@@ -73,7 +73,12 @@ export const renderText = (s: Session | undefined, now: number): string => {
       out.push(`  error: ${f.node.kind === 'prompt' ? 'the prompt' : named(f.node)} — ${f.why}`)
     }
     if (r.errors.length > 5) out.push(`  …and ${r.errors.length - 5} more errors`)
-    out.push(`  tokens (estimated): in ${tokCount(r.input)}, out ${tokCount(r.output)}, total ${tokCount(r.input + r.output)}`)
+    if (r.models.length) out.push(`  models: ${modelsText(r.models)}`)
+    if (r.usage) {
+      out.push(`  tokens: ${tokensText(r.usage)}`)
+      if (r.usage.cacheRead + r.usage.cacheWrite > 0) out.push(`  cache: ${cacheText(r.usage)}`)
+      out.push(`  call text (estimated): in ${tokCount(r.input)}, out ${tokCount(r.output)}`)
+    } else out.push(`  tokens (estimated): in ${tokCount(r.input)}, out ${tokCount(r.output)}, total ${tokCount(r.input + r.output)}`)
   }
   return out.join('\n')
 }

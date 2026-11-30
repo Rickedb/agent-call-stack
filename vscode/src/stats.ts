@@ -1,5 +1,5 @@
 import { skillOf } from './names'
-import type { Node } from './types'
+import type { Node, Usage } from './types'
 import { clip, sizeOf } from './view/format'
 
 /** One kind of tool: how often it ran, how long it took, how much text went through it. */
@@ -72,8 +72,10 @@ export type Report = {
   agents: { count: number; failed: number; ms: number; longest?: Node; /** By type, the most started first. */ types: Tally[] }
   /** The skills the prompt loaded, the most often first. */
   skills: Tally[]
-  /** The models the prompt ran on (one, for now: Copilot names none for a subagent). */
+  /** The models the prompt and its subagents ran on, the prompt's first. */
   models: { model: string; main: boolean; agents: number }[]
+  /** What the API reported for the prompt's calls and its subagents', summed; undefined when the agent's log had none. */
+  usage?: Usage
   /** Every row under it that failed, and the prompt itself if it did, in the order they happened. */
   errors: Fail[]
   /** Undefined when nothing was compacted. */
@@ -207,5 +209,12 @@ export const reportOf = (top: Node, below: Node[], now: number): Report | undefi
     models,
     errors,
     compacts,
+    usage: [top, ...agents].reduce<Usage | undefined>((total, n) => {
+      if (!n.usage) return total
+      const u = n.usage
+      return total
+        ? { input: total.input + u.input, output: total.output + u.output, cacheRead: total.cacheRead + u.cacheRead, cacheWrite: total.cacheWrite + u.cacheWrite }
+        : { ...u }
+    }, undefined),
   }
 }

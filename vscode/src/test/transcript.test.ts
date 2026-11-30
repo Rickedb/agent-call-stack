@@ -197,3 +197,69 @@ test("a subagent's thinking and reply, found in the main log, go under its row a
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test("the model that ran each prompt and each subagent is read from the agent's log, over the one picked in the chat", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'copilot-transcript-'))
+  try {
+    const transcript = path.join(dir, 'session.jsonl')
+    const line = (timestamp: string, data: object, id: string, agentId?: string) =>
+      JSON.stringify({ id, type: 'assistant.message', timestamp: `2026-01-01T00:00:${timestamp}Z`, data, ...(agentId ? { agentId } : {}) })
+    fs.writeFileSync(
+      transcript,
+      lines(
+        line('02.000', { model: 'gpt-5.4-nano', content: 'first' }, 'm1'),
+        line('05.000', { model: 'mai-code-2-flash', content: 'helper' }, 's1', 'ag1'),
+        line('12.000', { model: 'gpt-6-luna', content: 'second' }, 'm2'),
+      ),
+    )
+    const s = new Session('s')
+    const ev = (kind: Ev['kind'], t: string, more: Partial<Ev> = {}): Ev => ({ v: 1, sid: 's', kind, t: T(t), ...more })
+    s.apply(ev('prompt', '00.000', { arg: 'one' }))
+    s.apply(ev('agent_start', '03.000', { agentId: 'ag1', agentType: 'helper' }))
+    s.apply(ev('agent_stop', '07.000', { agentId: 'ag1', agentType: 'helper' }))
+    s.apply(ev('stop', '09.000', { transcript }))
+    s.apply(ev('prompt', '10.000', { arg: 'two' }))
+    s.apply(ev('stop', '13.000', { transcript }))
+    const prompts = s.nodes.filter(n => n.kind === 'prompt')
+    prompts.forEach(p => (p.model = 'auto'))
+    new TranscriptReader().apply(s)
+    assert.deepEqual(prompts.map(p => p.model), ['gpt-5.4-nano', 'gpt-6-luna'])
+    assert.equal(s.nodes.find(n => n.kind === 'agent')?.model, 'mai-code-2-flash')
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("the tokens the API reported are read from the agent's log, the cache taken out of the input, and summed under the prompt and the subagent", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'copilot-transcript-'))
+  try {
+    const transcript = path.join(dir, 'session.jsonl')
+    const rec = (timestamp: string, id: string, usage: object, agentId?: string) =>
+      JSON.stringify({ id, type: 'session.usage_record', timestamp: `2026-01-01T00:00:${timestamp}Z`, data: { usage }, ...(agentId ? { agentId } : {}) })
+    const u = (inputTokens: number, outputTokens: number, cacheReadTokens: number, cacheWriteTokens: number) => ({ inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens })
+    const text = lines(
+      rec('02.000', 'u1', u(1000, 50, 600, 100)),
+      rec('04.000', 'u2', u(200, 10, 0, 0), 'ag1'),
+      rec('05.000', 'u3', u(300, 20, 100, 0), 'ag1'),
+      rec('08.000', 'u4', u(1100, 30, 1000, 0)),
+      rec('08.000', 'u4', u(1100, 30, 1000, 0)),
+    )
+    fs.writeFileSync(transcript, text)
+    const s = new Session('s')
+    const ev = (kind: Ev['kind'], t: string, more: Partial<Ev> = {}): Ev => ({ v: 1, sid: 's', kind, t: T(t), ...more })
+    s.apply(ev('prompt', '00.000', { arg: 'one' }))
+    s.apply(ev('agent_start', '03.000', { agentId: 'ag1', agentType: 'helper' }))
+    s.apply(ev('agent_stop', '06.000', { agentId: 'ag1', agentType: 'helper' }))
+    s.apply(ev('stop', '09.000', { transcript }))
+    const reader = new TranscriptReader()
+    reader.apply(s)
+    reader.apply(s)
+    const prompt = s.nodes.find(n => n.kind === 'prompt') as Node
+    assert.deepEqual(prompt.usage, { input: 300 + 100, output: 80, cacheRead: 1600, cacheWrite: 100 })
+    assert.deepEqual(s.nodes.find(n => n.kind === 'agent')?.usage, { input: 200 + 200, output: 30, cacheRead: 100, cacheWrite: 0 })
+    const report = reportOf(prompt, s.nodes.filter(n => n.parent === prompt.id || n.kind === 'agent'), T('10.000'))
+    assert.deepEqual(report?.usage, { input: 800, output: 110, cacheRead: 1700, cacheWrite: 100 })
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})

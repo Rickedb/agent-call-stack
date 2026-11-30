@@ -1,7 +1,7 @@
 import { reportOf, tallyText } from '../stats'
 import type { Node } from '../types'
 import { argOf } from '../names'
-import { button, clip, dur, esc, modelName, tint, tokCount } from './format'
+import { button, cacheText, clip, dur, esc, modelsText, tint, tokCount, tokensText } from './format'
 import type { Ctx } from './types'
 
 const MAX_KINDS = 8
@@ -41,7 +41,7 @@ export const report = (c: Ctx, top: Node): string => {
     r.slowest ? fact('Average', `${dur(r.avg)} a tool call`) : '',
     r.slowest ? fact('Slowest', `${named(r.slowest)}  ${dur(took(r.slowest))}`) : '',
     r.heaviest ? fact('Heaviest', `${named(r.heaviest)}  ${tokCount(r.heavy)}`) : '',
-    r.models.length ? fact('Models', r.models.map(m => modelName(m.model)).join(' · ')) : '',
+    r.models.length ? fact('Models', modelsText(r.models)) : '',
     ...(r.compacts
       ? [
           fact(
@@ -50,7 +50,11 @@ export const report = (c: Ctx, top: Node): string => {
           ),
         ]
       : []),
-    fact('Tokens', `in ${tokCount(r.input)} · out ${tokCount(r.output)} · total ${tokCount(r.input + r.output)} (estimated)`),
+    r.usage
+      ? fact('Tokens', tokensText(r.usage))
+      : fact('Tokens', `in ${tokCount(r.input)} · out ${tokCount(r.output)} · total ${tokCount(r.input + r.output)} (estimated)`),
+    r.usage && r.usage.input + r.usage.cacheRead + r.usage.cacheWrite > 0 ? fact('Cache', cacheText(r.usage)) : '',
+    r.usage ? fact('Call text', `in ${tokCount(r.input)} · out ${tokCount(r.output)} (estimated, what the calls were given and returned)`) : '',
     a.count
       ? fact(
           'Subagents',

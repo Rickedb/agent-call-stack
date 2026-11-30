@@ -3,7 +3,7 @@ import * as path from 'node:path'
 
 import { copilotHome } from './hooks'
 import type { Session } from './model'
-import type { Node } from './types'
+import type { Node, Usage } from './types'
 import { clip } from './view/format'
 
 /** How much of a transcript note is kept in memory; the transcript retains the whole text. */
@@ -31,6 +31,10 @@ export class ParsedTranscript {
   notes: Note[] = []
   /** When the person cancelled a prompt (`abort`, `user_initiated`), as epoch milliseconds. */
   aborts: number[] = []
+  /** The model each assistant message came from, in order: the one that ran, not the one picked in the chat. */
+  models: { t: number; model: string; agentId?: string }[] = []
+  /** The tokens the API reported for each call, with when and for which subagent (none for the prompt's own). */
+  usages: { t: number; usage: Usage; agentId?: string }[] = []
   offset = 0
   private rest = ''
   private last = 0
@@ -64,8 +68,26 @@ export class ParsedTranscript {
       const id = typeof value.id === 'string' ? value.id : `${t}:${this.seq++}`
       const start = this.last > 0 && this.last <= t && t - this.last < NOTE_MAX_MS ? this.last : t
       const agentId = typeof value.agentId === 'string' && value.agentId ? value.agentId : undefined
+      if (typeof data.model === 'string' && data.model) this.models.push({ t, model: data.model, ...(agentId ? { agentId } : {}) })
       this.add(id, 'Thinking', data.reasoningText, start, t, agentId)
       this.add(id, 'Reply', data.content, start, t, agentId)
+    }
+    // What a call cost, as the API counted it. Its input holds what the cache served and wrote, so those come off.
+    if (value.type === 'session.usage_record' && isRec(value.data) && isRec(value.data.usage)) {
+      const key = typeof value.id === 'string' ? value.id : ''
+      if (!key || !this.seen.has(key)) {
+        if (key) this.seen.add(key)
+        const u = value.data.usage
+        const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : 0)
+        const cacheRead = n(u.cacheReadTokens)
+        const cacheWrite = n(u.cacheWriteTokens)
+        const agentId = typeof value.agentId === 'string' && value.agentId ? value.agentId : undefined
+        this.usages.push({
+          t,
+          usage: { input: Math.max(0, n(u.inputTokens) - cacheRead - cacheWrite), output: n(u.outputTokens), cacheRead, cacheWrite },
+          ...(agentId ? { agentId } : {}),
+        })
+      }
     }
     // A cancel (Esc, the stop button): the hooks say nothing of it, the agent's log does.
     if (value.type === 'abort' && isRec(value.data) && value.data.reason === 'user_initiated') this.aborts.push(t)
@@ -93,6 +115,11 @@ const noteRow = (n: Note, parent: string): Node => ({
   output: n.text,
   outputLen: n.len,
 })
+
+const sum = (list: Usage[]): Usage | undefined =>
+  list.length
+    ? list.reduce((t, u) => ({ input: t.input + u.input, output: t.output + u.output, cacheRead: t.cacheRead + u.cacheRead, cacheWrite: t.cacheWrite + u.cacheWrite }))
+    : undefined
 
 /** Where VS Code's agent host keeps a session's log, when it is there. */
 const sessionLog = (id: string): string | undefined => {
@@ -138,10 +165,28 @@ export class TranscriptReader {
     if (main) {
       for (const t of main.aborts) s.interrupt(t)
       const own = main.notes
+      // The model that ran, from the log: a subagent by its id, a prompt by the first reply inside its time.
+      const agentModel = new Map<string, string>()
+      for (const m of main.models) if (m.agentId && !agentModel.has(m.agentId)) agentModel.set(m.agentId, m.model)
+      for (const [agentId, model] of agentModel) {
+        const row = s.agentRow(agentId)
+        const node = row ? s.get(row) : undefined
+        if (node) node.model = model
+      }
+      // Its tokens, summed: a subagent's by its id, a prompt's from the calls of its own that fall inside its time.
+      for (const agentId of new Set(main.usages.flatMap(u => (u.agentId ? [u.agentId] : [])))) {
+        const row = s.agentRow(agentId)
+        const node = row ? s.get(row) : undefined
+        if (node) node.usage = sum(main.usages.filter(u => u.agentId === agentId).map(u => u.usage))
+      }
       prompts.forEach((p, i) => {
         const from = p.start - 1000
         const next = prompts[i + 1]
         const to = next ? next.start - 1000 : Infinity
+        const ran = main.models.find(m => !m.agentId && m.t >= from && m.t < to)
+        if (ran) p.model = ran.model
+        const used = sum(main.usages.filter(u => !u.agentId && u.t >= from && u.t < to).map(u => u.usage))
+        if (used) p.usage = used
         for (const n of own) {
           if (n.t < from || n.t >= to) continue
           // A subagent's words are in the same log: they go under its row, never under the prompt.

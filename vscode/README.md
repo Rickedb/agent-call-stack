@@ -53,7 +53,7 @@ A click opens a row in a modal: its state and timing, how much of the prompt it 
 
 ### The summary
 
-When a prompt has finished, a summary ends its rows (the bottom of every picture above): calls, failures and time, one line per tool, the slowest and heaviest call, tokens; estimates, as Copilot's hooks carry no counts. Its **Copy** button puts it on the clipboard as markdown, for a ticket or a PR.
+When a prompt has finished, a summary ends its rows (the bottom of every picture above): calls, failures and time, one line per tool, the slowest and heaviest call, tokens (the API's counts, and the cache, read from Copilot's own log; estimates until it has them). Its **Copy** button puts it on the clipboard as markdown, for a ticket or a PR.
 
 ### Light themes and first run
 
@@ -68,7 +68,7 @@ It follows your VS Code theme (the colors are the theme's own). Before the hooks
 ## Good to know
 
 - Only what happens after the hooks are installed is recorded; earlier chat is not read back.
-- Token figures are estimates, and the model is read from VS Code's own chat log, so it can be missing: Copilot's hooks give neither.
+- The model and the reported tokens are read from the agent's own log (`~/.copilot/session-state/<id>/events.jsonl`, an undocumented format), so they can be missing: Copilot's hooks give neither. Each row's size is an estimate.
 - There is no approval information, and Thinking and Reply rows show after a prompt ends.
 - A prompt you cancel (Esc or the stop button) shows as `interrupted` a moment after, read from the agent's log; Copilot's hooks don't tell of it.
 
