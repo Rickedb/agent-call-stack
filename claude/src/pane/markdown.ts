@@ -1,11 +1,12 @@
 import type { Node } from '../../types'
+import { argOf } from '../names'
 import { clip, dur, fmtTokens, modelName, tokCount, tokExact } from '../format'
 import { tallyText, type Report } from '../stats'
 
 // Table cells and inline code must not break the markdown around them.
 const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\s+/g, ' ').trim()
 const code = (s: string) => `\`${s.replace(/`/g, "'").replace(/\s+/g, ' ').trim()}\``
-const call = (n: Node) => (n.arg ? `${n.name} ${code(clip(n.arg, 80))}` : n.name)
+const call = (n: Node) => (argOf(n) ? `${n.name} ${code(clip(argOf(n), 80))}` : n.name)
 const pct = (a: number, b: number) => (b > 0 ? Math.min(100, Math.round((a / b) * 100)) : 0)
 
 /** The summary of a finished prompt as markdown, to paste into a ticket, a PR or a chat. */

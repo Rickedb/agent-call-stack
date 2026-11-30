@@ -1,4 +1,5 @@
 import type { Node } from './types'
+import { shortArg } from './names'
 import { clip, describe, isSpawnTool, resultText, summarize, touchOf } from './record'
 
 /**
@@ -135,7 +136,7 @@ const kept = (which: 'input' | 'output', text: string): Partial<Node> => ({
 })
 
 /** The rows of the prompts read back: each prompt, its calls and subagents, its compactions. Newest prompts first to fit in `room`. */
-export const historyNodes = (prompts: HistPrompt[], room: number): Node[] => {
+export const historyNodes = (prompts: HistPrompt[], room: number, cwd?: string): Node[] => {
   const nodes: Node[][] = []
   let left = room
   for (const p of prompts.slice(-HIST_PROMPTS).reverse()) {
@@ -174,12 +175,14 @@ export const historyNodes = (prompts: HistPrompt[], room: number): Node[] => {
         continue
       }
       const touch = touchOf(c.name, c.input)
+      const short = shortArg(summarize(c.input), touch, cwd)
       rows.push({
         id: `t:${c.id}`,
         parent: p.id,
         kind: 'tool',
         name: c.name,
         arg: summarize(c.input),
+        ...(short ? { argShort: short } : {}),
         status: isFailed ? 'err' : 'ok',
         start: c.start,
         end,

@@ -217,3 +217,15 @@ test("a subagent's own session is merged under its row in the chat that started 
   own(lone)
   assert.deepEqual([...lone.sessions.keys()], [agent])
 })
+
+test('a file call keeps its whole path and gets a relative one for its row, from the session folder', () => {
+  const s = new Session('s')
+  const at = (e: Partial<Ev> & Pick<Ev, 'kind'>) => s.apply(ev({ cwd: '/work/proj', ...e }))
+  at({ kind: 'prompt', arg: 'p' })
+  at({ kind: 'tool_pre', tool: 'view', toolUseId: 'a', arg: '/work/proj/src/a.ts', touch: { op: 'read', paths: ['/work/proj/src/a.ts'] } })
+  at({ kind: 'tool_pre', tool: 'view', toolUseId: 'b', arg: '/etc/hosts', touch: { op: 'read', paths: ['/etc/hosts'] } })
+  const [a, b] = s.nodes.filter(n => n.kind === 'tool')
+  assert.equal(a?.arg, '/work/proj/src/a.ts')
+  assert.equal(a?.argShort, 'src/a.ts')
+  assert.equal(b?.argShort, undefined)
+})

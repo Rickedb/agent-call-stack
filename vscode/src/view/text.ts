@@ -1,5 +1,5 @@
 import type { Session } from '../model'
-import { toolArg, toolName } from '../names'
+import { argOf, toolArg, toolName } from '../names'
 import { MAX_RESOURCES, resourcesOf } from '../resources'
 import { reportOf } from '../stats'
 import type { Node } from '../types'
@@ -61,7 +61,7 @@ export const renderText = (s: Session | undefined, now: number): string => {
   const r = reportOf(top, below(top), now)
   if (r) {
     const took = (n: Node) => dur((n.end ?? now) - n.start)
-    const named = (n: Node) => `${n.name}${n.arg ? ` ${clip(n.arg, 40)}` : ''}`
+    const named = (n: Node) => `${n.name}${argOf(n) ? ` ${clip(argOf(n), 40)}` : ''}`
     out.push('', `Summary: ${r.calls} tool calls${r.failed ? `, ${r.failed} failed` : ''}, took ${dur(r.wall)}`)
     for (const k of r.kinds.slice(0, 8)) {
       out.push(`  ${k.name}  ${k.count}x${k.done ? `  avg ${dur(k.avg)}  total ${dur(k.ms)}` : ''}${k.failed ? `  ${k.failed} failed` : ''}`)

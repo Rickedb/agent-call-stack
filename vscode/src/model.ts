@@ -1,3 +1,4 @@
+import { shortArg } from './names'
 import type { Ev, Node } from './types'
 
 export const MAX_NODES = 800
@@ -288,12 +289,15 @@ export class Session {
     this.ensureRoot(ev.t)
     const id = ev.toolUseId ? `t:${ev.toolUseId}` : undefined
     if (id && this.byId.has(id)) return
+    // A file call's row shows its path relative to the session's folder; the details keep the whole.
+    const short = shortArg(ev.arg ?? '', ev.touch, this.cwd)
     const node = this.add({
       id,
       parent: this.parentFor(ev) || undefined,
       kind: 'tool',
       name: ev.tool ?? 'tool',
       arg: ev.arg ?? '',
+      ...(short ? { argShort: short } : {}),
       status: 'run',
       start: ev.t,
       ...(ev.touch ? { touch: ev.touch } : {}),

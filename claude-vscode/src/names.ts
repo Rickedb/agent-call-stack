@@ -164,7 +164,7 @@ export const toolName = (n: Node): string => {
 /** What follows the name on a row: the rest of the command for a shell call, else what the call was given. */
 export const toolArg = (n: Node): string => {
   if (isSkill(n) && skillOf(n)) return ''
-  if (!isShell(n)) return n.arg
+  if (!isShell(n)) return argOf(n)
   const s = shellOf(n.touch.what)
   return s ? s.rest : n.arg
 }
@@ -203,3 +203,31 @@ export const MEANING: Record<string, string> = {
   '|': "feeds this one's output to the next",
   '|&': "feeds this one's output and errors to the next",
 }
+
+/** A path inside `cwd` as relative to it, with `/` between its parts; any other path as it is. */
+export const relativeTo = (cwd: string | undefined, file: string): string => {
+  if (!cwd) return file
+  const slash = (s: string) => s.replace(/\\/g, '/')
+  const base = slash(cwd).replace(/\/+$/, '')
+  const path = slash(file)
+  // A Windows drive is not case sensitive.
+  const same = /^[A-Za-z]:/.test(base) ? (a: string, b: string) => a.toLowerCase() === b.toLowerCase() : (a: string, b: string) => a === b
+  return base && path.length > base.length && path[base.length] === '/' && same(path.slice(0, base.length), base) ? path.slice(base.length + 1) : file
+}
+
+/**
+ * What a file call's row shows after its name: the path relative to the folder the session runs in, so
+ * that a row is not mostly the same prefix. Undefined for any other call, for a path outside the folder
+ * and for an argument that is not the path; the whole path stays in `Node.arg`, and shows in the details.
+ */
+export const shortArg = (arg: string, touch: Node['touch'], cwd: string | undefined): string | undefined => {
+  if (!touch || (touch.op !== 'read' && touch.op !== 'edit' && touch.op !== 'write') || touch.paths.length !== 1) return undefined
+  const full = touch.paths[0] as string
+  // The argument may be a cut of the path (the log keeps a few words).
+  if (!arg || !full.startsWith(arg.replace(/…$/, ''))) return undefined
+  const rel = relativeTo(cwd, full)
+  return rel === full ? undefined : rel
+}
+
+/** What a call was given as a row says it: a file call's relative path, else the whole argument. */
+export const argOf = (n: Node): string => n.argShort ?? n.arg

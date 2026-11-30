@@ -1,7 +1,7 @@
 import * as assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { sequenceOf, shellKind, shellOf, stepsOf, toolArg, toolName, toolOp } from '../names'
+import { argOf, relativeTo, sequenceOf, shortArg, shellKind, shellOf, stepsOf, toolArg, toolName, toolOp } from '../names'
 import { icon } from '../view/format'
 import type { Node } from '../types'
 
@@ -118,4 +118,41 @@ test('a skill call is named by its skill, from its argument or else its input', 
   assert.equal(toolName(call({})), 'skill')
   // Another tool is not a skill, whatever its input says.
   assert.equal(toolName(call({ name: 'Read', input: 'skill: x' })), 'Read')
+})
+
+test('a path inside the session folder is shown relative to it, any other as it is', () => {
+  assert.equal(relativeTo('/work/proj', '/work/proj/src/a.ts'), 'src/a.ts')
+  assert.equal(relativeTo('/work/proj/', '/work/proj/src/a.ts'), 'src/a.ts')
+  // A sibling that starts with the same letters is not inside it.
+  assert.equal(relativeTo('/work/proj', '/work/project/a.ts'), '/work/project/a.ts')
+  assert.equal(relativeTo('/work/proj', '/etc/hosts'), '/etc/hosts')
+  assert.equal(relativeTo('/work/proj', '/work/proj'), '/work/proj')
+  assert.equal(relativeTo(undefined, '/work/proj/a.ts'), '/work/proj/a.ts')
+  // Windows: either slash, and the drive's case does not matter.
+  assert.equal(relativeTo('C:\\Work\\proj', 'c:\\work\\proj\\src\\a.ts'), 'src/a.ts')
+})
+
+test('a file call has a short argument; a shell call, a search and a path outside the folder have none', () => {
+  const read = { op: 'read' as const, paths: ['/work/proj/src/a.ts'] }
+  assert.equal(shortArg('/work/proj/src/a.ts', read, '/work/proj'), 'src/a.ts')
+  assert.equal(shortArg('/work/proj/src/a.ts', { op: 'edit', paths: read.paths }, '/work/proj'), 'src/a.ts')
+  assert.equal(shortArg('/work/proj/src/a.ts', { op: 'write', paths: read.paths }, '/work/proj'), 'src/a.ts')
+  // The log keeps a cut of a long path: still the path.
+  assert.equal(shortArg('/work/proj/src/a…', read, '/work/proj'), 'src/a.ts')
+  assert.equal(shortArg('/work/proj/src/a.ts', read, undefined), undefined)
+  assert.equal(shortArg('/etc/hosts', { op: 'read', paths: ['/etc/hosts'] }, '/work/proj'), undefined)
+  assert.equal(shortArg('ls', { op: 'run', paths: [], what: 'ls' }, '/work/proj'), undefined)
+  assert.equal(shortArg('foo', { op: 'search', paths: ['/work/proj'], what: 'foo' }, '/work/proj'), undefined)
+  // An argument that is not the path (a pattern, a description) is left alone.
+  assert.equal(shortArg('a pattern', read, '/work/proj'), undefined)
+  // Several files: nothing to shorten to.
+  assert.equal(shortArg('/work/proj/a.ts', { op: 'read', paths: ['/work/proj/a.ts', '/work/proj/b.ts'] }, '/work/proj'), undefined)
+})
+
+test('a row shows the relative path and the node keeps the whole one', () => {
+  const n: Node = { id: 'r', kind: 'tool', name: 'Read', arg: '/work/proj/src/a.ts', argShort: 'src/a.ts', status: 'ok', start: 0, end: 1 }
+  assert.equal(toolArg(n), 'src/a.ts')
+  assert.equal(argOf(n), 'src/a.ts')
+  assert.equal(n.arg, '/work/proj/src/a.ts')
+  assert.equal(toolArg({ ...n, argShort: undefined }), '/work/proj/src/a.ts')
 })

@@ -1,4 +1,5 @@
 import type { Node } from '../../types'
+import { argOf } from '../names'
 import { clip, dur } from '../format'
 import type { Pane } from './context'
 import { mark, tint } from './theme'
@@ -12,7 +13,7 @@ export const widget = (c: Pane) => {
   return (
     <Box flexDirection="column">
       <Text bold color={tint(inner)}>
-        {mark(inner)} {clip(inner.name + (inner.arg ? ` ${inner.arg}` : ''), c.cols - 5)}
+        {mark(inner)} {clip(inner.name + (argOf(inner) ? ` ${argOf(inner)}` : ''), c.cols - 5)}
       </Text>
       <Text dimColor>
         {live.length} running · {dur(c.span(last))}

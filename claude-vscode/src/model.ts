@@ -1,4 +1,5 @@
 import { historyNodes, type HistPrompt } from './history'
+import { shortArg } from './names'
 import type { Ev, EvKind, Node } from './types'
 
 // A prompt's thinking and replies are a row each, between its calls.
@@ -100,7 +101,7 @@ export class Session {
     if (this.historyDone) return
     this.historyDone = true
     // A call the hooks saw as well stays as they drew it.
-    const rows = historyNodes(history, Math.max(20, MAX_NODES - this.nodes.length)).filter(n => !this.byId.has(n.id))
+    const rows = historyNodes(history, Math.max(20, MAX_NODES - this.nodes.length), this.cwd).filter(n => !this.byId.has(n.id))
     const placeholder = this.nodes.find(n => n.kind === 'prompt' && n.arg === EARLIER)
     const last = [...rows].reverse().find(n => n.kind === 'prompt')
     if (placeholder && last && last.start <= placeholder.start) {
@@ -403,12 +404,15 @@ export class Session {
     this.ensureRoot(ev.t)
     const id = ev.toolUseId ? `t:${ev.toolUseId}` : undefined
     if (id && this.byId.has(id)) return
+    // A file call's row shows its path relative to the session's folder; the details keep the whole.
+    const short = shortArg(ev.arg ?? '', ev.touch, this.cwd)
     const node = this.add({
       id,
       parent: this.parentFor(ev) || undefined,
       kind: 'tool',
       name: ev.tool ?? 'tool',
       arg: ev.arg ?? '',
+      ...(short ? { argShort: short } : {}),
       status: 'run',
       start: ev.t,
       ...(ev.touch ? { touch: ev.touch } : {}),

@@ -21,6 +21,8 @@ export type Node = {
   name: string
   /** What it was given, in a few words: a command, a path, a task. */
   arg: string
+  /** For a file call: the path relative to the session's folder, which its row shows; `arg` keeps the whole path. */
+  argShort?: string
   status: 'run' | 'ok' | 'err'
   start: number
   end?: number

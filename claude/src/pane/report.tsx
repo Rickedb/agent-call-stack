@@ -1,6 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { Node } from '../../types'
+import { argOf } from '../names'
 import { clip, dur, fmtTokens, modelName, tokCount, tokExact } from '../format'
 import { reportOf, tallyText, type Report } from '../stats'
 import { toggleShut } from '../state'
@@ -11,7 +12,7 @@ import { tint } from './theme'
 const MAX_KINDS = 8
 const MAX_ERRORS = 5
 const pct = (a: number, b: number) => (b > 0 ? Math.min(100, Math.round((a / b) * 100)) : 0)
-const named = (n: Node) => `${n.name}${n.arg ? ` ${n.arg}` : ''}`
+const named = (n: Node) => `${n.name}${argOf(n) ? ` ${argOf(n)}` : ''}`
 
 // What a finished prompt did, under its rows: the calls by tool, the slowest and
 // the heaviest, and the tokens (estimates). Nothing while it runs, or for a

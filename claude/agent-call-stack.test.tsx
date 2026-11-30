@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { settle } from './src/nodes'
 import { modelOf, reportOf } from './src/stats'
 import { touchOf } from './src/touch'
-import { sequenceOf, shellKind, shellOf, stepsOf, toolArg, toolName } from './src/names'
+import { argOf, relativeTo, sequenceOf, shellKind, shellOf, shortArg, stepsOf, toolArg, toolName } from './src/names'
 import { glyph } from './src/pane/theme'
 
 const PANE = {
@@ -1050,4 +1050,59 @@ test("a background subagent's result goes on the same prompt, and an agent Claud
   expect(await ui.find({ type: 'Text', text: /^subagent\b/ })).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: /1 subagent · helper/ })).toBeDefined()
   await ui.unmount()
+})
+
+test('a path inside the session folder is shown relative to it, any other as it is', () => {
+  expect(relativeTo('/work/proj', '/work/proj/src/a.ts')).toBe('src/a.ts')
+  expect(relativeTo('/work/proj/', '/work/proj/src/a.ts')).toBe('src/a.ts')
+  // A sibling that starts with the same letters is not inside it.
+  expect(relativeTo('/work/proj', '/work/project/a.ts')).toBe('/work/project/a.ts')
+  expect(relativeTo('/work/proj', '/etc/hosts')).toBe('/etc/hosts')
+  expect(relativeTo(undefined, '/work/proj/a.ts')).toBe('/work/proj/a.ts')
+  expect(relativeTo('C:\\Work\\proj', 'c:\\work\\proj\\src\\a.ts')).toBe('src/a.ts')
+})
+
+test('a file call has a short argument; a shell call, a search and a path outside the folder have none', () => {
+  const read = { op: 'read' as const, paths: ['/work/proj/src/a.ts'] }
+  expect(shortArg('/work/proj/src/a.ts', read, '/work/proj')).toBe('src/a.ts')
+  expect(shortArg('/work/proj/src/a.ts', { op: 'edit', paths: read.paths }, '/work/proj')).toBe('src/a.ts')
+  expect(shortArg('/work/proj/src/a.ts', { op: 'write', paths: read.paths }, '/work/proj')).toBe('src/a.ts')
+  expect(shortArg('/work/proj/src/a…', read, '/work/proj')).toBe('src/a.ts')
+  expect(shortArg('/work/proj/src/a.ts', read, undefined)).toBeUndefined()
+  expect(shortArg('/etc/hosts', { op: 'read', paths: ['/etc/hosts'] }, '/work/proj')).toBeUndefined()
+  expect(shortArg('ls', { op: 'run', paths: [], what: 'ls' }, '/work/proj')).toBeUndefined()
+  expect(shortArg('foo', { op: 'search', paths: ['/work/proj'], what: 'foo' }, '/work/proj')).toBeUndefined()
+  expect(shortArg('a pattern', read, '/work/proj')).toBeUndefined()
+})
+
+test('a row shows the relative path and the node keeps the whole one', () => {
+  const n = { id: 'r', kind: 'tool', name: 'Read', arg: '/work/proj/src/a.ts', argShort: 'src/a.ts', status: 'ok', start: 0, end: 1 } as const
+  expect(toolArg(n)).toBe('src/a.ts')
+  expect(argOf(n)).toBe('src/a.ts')
+  expect(n.arg).toBe('/work/proj/src/a.ts')
+  expect(toolArg({ ...n, argShort: undefined })).toBe('/work/proj/src/a.ts')
+})
+
+test('a file call is drawn with its path relative to the session folder, and its details keep the whole path', async ($, on) => {
+  quiet(on)
+  on('tool.call', () => ({ result: {}, text: 'ok' }))
+  on('session.cwd', () => ({ value: '/p' }))
+  await $.session.start({ cwd: '/p', surface: 'desktop', isInteractive: true })
+  await $.turn.start({ text: 'look', turnId: 'tr' })
+  await $.tool.call({ tool: 'Read', file_path: '/p/src/login.ts' } as never)
+  await $.tool.call({ tool: 'Read', file_path: '/etc/hosts' } as never)
+  await $.turn.complete({ turnId: 'tr', reason: 'answer', answer: 'done' } as never)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'view-tree' })
+  const rows = (await ui.findAll({ type: 'Button' })).map(b => b.text ?? '')
+  // Inside the folder: relative. Outside it: as it is.
+  expect(rows.some(t => /Read src\/login\.ts/.test(t))).toBe(true)
+  expect(rows.some(t => /\/p\/src\/login\.ts/.test(t))).toBe(false)
+  expect(rows.some(t => /Read \/etc\/hosts/.test(t))).toBe(true)
+
+  // A click opens the call, whose input names the whole path.
+  const row = await ui.find({ type: 'Button', text: /Read src\/login\.ts/ })
+  await ui.press({ key: row?.key ?? '' })
+  expect(await ui.find({ type: 'Text', text: /file_path: \/p\/src\/login\.ts/ })).toBeDefined()
 })

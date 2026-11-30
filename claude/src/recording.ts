@@ -2,6 +2,7 @@ import type { EngineInterface, On } from 'claude-code'
 
 import type { Node } from '../types'
 import { clip, describe, failureWord, fmtTokens, summarize } from './format'
+import { shortArg } from './names'
 import { touchOf } from './touch'
 import { addUsage, guard, keep, patch, patchPerm, settle, upsert } from './nodes'
 import { foldIds, readNodes, readRoot, setRoot, updateNodes } from './state'
@@ -20,6 +21,17 @@ type Block = { name: 'Thinking' | 'Reply'; text: string; start: number; isDrawn:
 
 // Claude Code hands a background subagent's result back as a message of its own (`<task-notification>`): the
 // model's next turn on the same request, not something the person typed. Its turn goes on the prompt before it.
+
+/** The folder the session runs in, to show file paths relative to it; none when the engine cannot say. */
+const folder = async ($: EngineInterface): Promise<string | undefined> => {
+  try {
+    const dir = await $.session.cwd()
+    return typeof dir === 'string' && dir ? dir : undefined
+  } catch {
+    return undefined
+  }
+}
+
 const NOTIFICATION = /^\s*<task-notification>/
 const joined = new Map<string, string>()
 const rowOf = (turnId: string) => joined.get(turnId) ?? turnId
@@ -252,6 +264,7 @@ export const recording = (on: On) => {
       const args = e as unknown as Record<string, unknown>
       const given = await keep($, id, 'input', describe(args))
       const touch = touchOf(e.tool, args)
+      const short = shortArg(summarize(args), touch, await folder($))
       await updateNodes($, list => {
         // A subagent's call may arrive before its spawn settles.
         const withAgent =
@@ -272,6 +285,8 @@ export const recording = (on: On) => {
           kind: 'tool',
           name: e.tool,
           arg: summarize(args),
+          // A file call's row shows its path relative to the folder Claude Code runs in; the details keep the whole.
+          ...(short ? { argShort: short } : {}),
           status: 'run',
           start: Date.now(),
           ...given,
