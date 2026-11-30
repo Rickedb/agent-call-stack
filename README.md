@@ -7,12 +7,12 @@ See what a coding agent is doing while it works, as a live call stack: each prom
 It exists for three agents, with the same features in each:
 
 <p align="center">
-  <img src="vscode/docs/images/waterfall-dark.png" width="340" alt="Agent Call Stack for GitHub Copilot: the waterfall of a session">
-  <img src="claude-vscode/docs/images/waterfall-dark.png" width="340" alt="Agent Call Stack for Claude in VS Code: the same session, with models, tokens and approvals">
+  <img src="assets/vscode/waterfall-dark.png" width="340" alt="Agent Call Stack for GitHub Copilot: the waterfall of a session">
+  <img src="claude-assets/vscode/waterfall-dark.png" width="340" alt="Agent Call Stack for Claude in VS Code: the same session, with models, tokens and approvals">
 </p>
 <p align="center"><sub>Left: GitHub Copilot in VS Code. Right: Claude Code in VS Code, which also shows the model, the tokens the API counted and the approvals. The same made-up session in both, drawn by the extensions' own code.</sub></p>
 <p align="center">
-  <img src="docs/images/claude-code/waterfall.png" width="460" alt="The Claude Code mod's pane in a terminal session">
+  <img src="assets/claude-code/waterfall.png" width="460" alt="The Claude Code mod's pane in a terminal session">
 </p>
 <p align="center"><sub>Claude Code in the terminal (the mod): a real screenshot of its pane during a real session, fixing a bug in a demo project.</sub></p>
 
@@ -37,8 +37,8 @@ The targets keep the same features; what differs is listed in [AGENTS.md](AGENTS
 - **Errors and compactions** as rows of their own.
 
 <p align="center">
-  <img src="claude-vscode/docs/images/tree-dark.png" width="340" alt="The tree view, with a subagent holding its calls">
-  <img src="claude-vscode/docs/images/details-dark.png" width="340" alt="A failed call's details, in a modal">
+  <img src="claude-assets/vscode/tree-dark.png" width="340" alt="The tree view, with a subagent holding its calls">
+  <img src="claude-assets/vscode/details-dark.png" width="340" alt="A failed call's details, in a modal">
 </p>
 
 Each README has a tour with more pictures: [Copilot](vscode/README.md#a-tour) and [Claude Code in VS Code](claude-vscode/README.md#a-tour). The terminal pane of the [Claude Code mod](claude/README.md) has its own tour, with real screenshots.
@@ -385,7 +385,7 @@ Sponsoring keeps new features, support for more agents and bug fixes coming. Not
 
 ## Pictures in the READMEs
 
-**The two VS Code extensions.** The pictures are generated: [`scripts/screenshots/shots.cjs`](scripts/screenshots/shots.cjs) builds one made-up session ("fix the failing login test") with each extension's own model, renders it with the extension's own view code and stylesheet in a dark and a light theme, and captures the page with Electron into each extension's `docs/images/`. To redo them after a change to a view:
+**The two VS Code extensions.** The pictures are generated: [`scripts/screenshots/shots.cjs`](scripts/screenshots/shots.cjs) builds one made-up session ("fix the failing login test") with each extension's own model, renders it with the extension's own view code and stylesheet in a dark and a light theme, and captures the page with Electron into `assets/vscode/` and `assets/claude-vscode/`. To redo them after a change to a view:
 
 ```bash
 (cd vscode && npm install && npm run build)
@@ -393,9 +393,9 @@ Sponsoring keeps new features, support for more agents and bug fixes coming. Not
 ELECTRON=/path/to/electron node scripts/screenshots/shots.cjs
 ```
 
-`ELECTRON` is an Electron binary: your distro's `electron`, or the one `npm i -D electron` installs. The images are kept out of the `.vsix` (`.vscodeignore`); the Marketplace page loads them from the repository.
+`ELECTRON` is an Electron binary: your distro's `electron`, or the one `npm i -D electron` installs. The images live in `assets/`, outside each extension's folder, so they are kept out of the `.vsix`; the Marketplace page loads them from the repository.
 
-**The Claude Code mod.** Its pictures (`docs/images/claude-code/`, outside `claude/` so they are not installed with the plugin) are real screenshots, not renders: a terminal draws the pane, so the only faithful picture is the terminal's own. They were taken by running Claude Code with the plugin (`claude --plugin-dir claude`) in a terminal window on the small demo project in [`scripts/screenshots/demo/shop-api`](scripts/screenshots/demo/shop-api) (a real failing test: a token's expiry compared in the wrong unit), with the prompt *"Use an Explore subagent to find where login tokens expire, then fix the failing login test, add a regression test in tests/login.regression.test.js, and run npm test."* Then a screenshot of the pane for each view (**Tree**, **Waterfall**, a row's details, the summary scrolled into view). Copy the demo folder somewhere short first and `git init` it (a short path keeps the file paths in the rows readable), and use an opaque terminal background.
+**The Claude Code mod.** Its pictures (`assets/claude-code/`, outside `claude/` so they are not installed with the plugin) are real screenshots, not renders: a terminal draws the pane, so the only faithful picture is the terminal's own. They were taken by running Claude Code with the plugin (`claude --plugin-dir claude`) in a terminal window on the small demo project in [`scripts/screenshots/demo/shop-api`](scripts/screenshots/demo/shop-api) (a real failing test: a token's expiry compared in the wrong unit), with the prompt *"Use an Explore subagent to find where login tokens expire, then fix the failing login test, add a regression test in tests/login.regression.test.js, and run npm test."* Then a screenshot of the pane for each view (**Tree**, **Waterfall**, a row's details, the summary scrolled into view). Copy the demo folder somewhere short first and `git init` it (a short path keeps the file paths in the rows readable), and use an opaque terminal background.
 
 ## Icons
 
