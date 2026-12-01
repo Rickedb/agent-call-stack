@@ -32,6 +32,7 @@ const demo = () =>
     ev({ kind: 'prompt', arg: 'first ask', input: 'first ask' }),
     ev({ kind: 'tool_pre', tool: 'Old', toolUseId: 'o', arg: 'old arg', input: 'command: old' }),
     ev({ kind: 'tool_post', tool: 'Old', toolUseId: 'o', output: 'old out' }),
+    ev({ kind: 'stop' }),
     ev({ kind: 'prompt', arg: 'second ask', input: 'second ask' }),
     ev({ kind: 'tool_pre', tool: 'Bash', toolUseId: 'b', arg: 'npm test', input: 'command: npm test', inputLen: 17 }),
     ev({ kind: 'tool_post', tool: 'Bash', toolUseId: 'b', output: 'file one\nfile two', outputLen: 17 }),

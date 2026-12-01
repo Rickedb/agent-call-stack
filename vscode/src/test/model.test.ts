@@ -116,7 +116,7 @@ test('hooks installed mid-chat still draw: a result with no call, a call with no
 })
 
 test('a new prompt ends the one before it', () => {
-  const s = run(ev({ kind: 'prompt', arg: 'one' }), ev({ kind: 'prompt', arg: 'two' }))
+  const s = run(ev({ kind: 'prompt', arg: 'one' }), ev({ kind: 'stop' }), ev({ kind: 'prompt', arg: 'two' }))
   assert.deepEqual(s.nodes.map(n => n.status), ['ok', 'run'])
 })
 
@@ -125,6 +125,7 @@ test('the oldest prompts are dropped past the limit, the running one kept', () =
   for (let i = 0; i < MAX_NODES; i++) {
     s.apply(ev({ kind: 'prompt', arg: `p${i}` }))
     s.apply(ev({ kind: 'tool_pre', tool: 'x', toolUseId: `u${i}` }))
+    s.apply(ev({ kind: 'stop' }))
   }
   assert.ok(s.nodes.length <= MAX_NODES)
   assert.equal(s.nodes.filter(n => n.kind === 'prompt').at(-1)?.arg, `p${MAX_NODES - 1}`)
@@ -152,21 +153,50 @@ test('a cancel ends the running prompt and what runs under it, as interrupted, a
   assert.deepEqual([call?.status, call?.end, call?.output], ['err', prompt.start + 500, '(no result recorded)'])
 })
 
-test('a cancel that is read after the next prompt began still ends the prompt at the cancel, not at the next prompt', () => {
+test('a cancel that is read after the next message was sent makes that message a prompt, with what came after it', () => {
   const s = run(
     ev({ kind: 'prompt', arg: 'first' }),
     ev({ kind: 'tool_pre', tool: 'Bash', arg: 'sleep', toolUseId: 'u1' }),
     ev({ kind: 'prompt', arg: 'second' }),
+    ev({ kind: 'tool_pre', tool: 'Read', arg: 'a.ts', toolUseId: 'u2' }),
   )
-  const [first, , second] = s.nodes as [NonNullable<(typeof s.nodes)[0]>, NonNullable<(typeof s.nodes)[0]>, NonNullable<(typeof s.nodes)[0]>]
-  // The next prompt closed the first as done, at its own start.
-  assert.equal(first.status, 'ok')
+  const first = s.nodes[0] as NonNullable<(typeof s.nodes)[0]>
+  // Nothing yet tells of a cancel: the second message is drawn as a steer of the first prompt.
+  assert.deepEqual(s.nodes.map(n => [n.kind, n.name]), [['prompt', 'Prompt'], ['tool', 'Bash'], ['event', 'Steering'], ['tool', 'Read']])
   const cancelAt = first.start + 15
   s.interrupt(cancelAt)
   assert.deepEqual([first.status, first.why, first.end], ['err', 'interrupted', cancelAt])
   assert.deepEqual([byName(s, 'Bash')?.status, byName(s, 'Bash')?.end], ['err', cancelAt])
-  // The prompt that followed is not touched.
-  assert.deepEqual([second.status, second.why], ['run', undefined])
+  // The message sent after the cancel is the next prompt, and holds the call that followed it.
+  const second = s.nodes.find(n => n.arg === 'second') as NonNullable<(typeof s.nodes)[0]>
+  assert.deepEqual([second.kind, second.name, second.parent, second.status, second.why], ['prompt', 'Prompt', undefined, 'run', undefined])
+  assert.equal(s.root, second.id)
+  assert.equal(byName(s, 'Read')?.parent, second.id)
+  assert.equal(byName(s, 'Bash')?.parent, first.id)
+  // Told again, it changes nothing.
+  s.interrupt(cancelAt)
+  assert.equal(s.nodes.filter(n => n.kind === 'prompt').length, 2)
+})
+
+test('a message sent while a prompt runs is a Steering row inside it, not a new prompt', () => {
+  const s = run(
+    ev({ kind: 'prompt', arg: 'first', input: 'first' }),
+    ev({ kind: 'tool_pre', tool: 'Bash', arg: 'ls', toolUseId: 'u1' }),
+    ev({ kind: 'prompt', arg: 'also check the tests', input: 'also check the tests' }),
+    ev({ kind: 'tool_post', tool: 'Bash', toolUseId: 'u1', output: 'x' }),
+    ev({ kind: 'stop', output: 'done' }),
+  )
+  assert.equal(s.nodes.filter(n => n.kind === 'prompt').length, 1)
+  const steer = s.nodes.find(n => n.name === 'Steering') as NonNullable<(typeof s.nodes)[0]>
+  assert.deepEqual([steer.kind, steer.parent, steer.arg, steer.input, steer.status], ['event', s.root, 'also check the tests', 'also check the tests', 'ok'])
+  assert.equal(s.nodes[0]?.status, 'ok')
+})
+
+test('a message after a long quiet is a prompt of its own, even if the one before never got its Stop', () => {
+  const s = new Session('s')
+  s.apply(ev({ kind: 'prompt', arg: 'old' }))
+  s.apply({ ...ev({ kind: 'prompt', arg: 'much later' }), t: s.lastT + 11 * 60_000 })
+  assert.deepEqual(s.nodes.map(n => n.kind), ['prompt', 'prompt'])
 })
 
 test('a prompt that was stopped normally is not marked by a cancel in the log, and a cancel is told once', () => {

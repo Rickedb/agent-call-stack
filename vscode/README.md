@@ -29,7 +29,7 @@ The newest prompt is on top. When a prompt starts, the ones before it fold away 
 - What the model thought and replied between calls.
 - What each call involved (files, commands, searches, addresses), its duration, its output size in tokens and whether it failed.
 - A summary of every finished prompt, with a markdown copy for a ticket or a PR.
-- Errors and compactions as rows of their own.
+- Errors and compactions as rows of their own; a message you send mid-prompt as a `Steering` row inside it.
 
 ## A tour
 

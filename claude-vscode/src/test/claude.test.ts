@@ -196,6 +196,7 @@ test('a transcript is read a line at a time, a response once however many blocks
 test('each prompt gets the model and usage of the responses that came after it; a subagent its own file', () => {
   const s = run(
     ev(Date.parse('2026-01-01T00:00:00.000Z'), { kind: 'prompt', arg: 'one' }),
+    ev(Date.parse('2026-01-01T00:00:09.000Z'), { kind: 'stop' }),
     ev(Date.parse('2026-01-01T00:00:10.000Z'), { kind: 'prompt', arg: 'two' }),
     ev(Date.parse('2026-01-01T00:00:12.000Z'), { kind: 'agent_start', agentId: 'ag', agentType: 'Explore' }),
     ev(Date.parse('2026-01-01T00:00:15.000Z'), { kind: 'agent_stop', agentId: 'ag', agentType: 'Explore', agentTranscript: '/t/agent.jsonl' }),

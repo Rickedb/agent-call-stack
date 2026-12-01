@@ -26,4 +26,5 @@ export const mark = (n: Node) => (n.status === 'run' ? '●' : n.status === 'ok'
 const TOOL_GLYPH: Record<string, string> = { run: '❯_', read: '≡', edit: '✎', write: '✚', search: '?', web: '↗', mcp: '◈', skill: '✦' }
 // What the model wrote between calls: its thinking, and its reply.
 const NOTE_GLYPH: Record<string, string> = { Thinking: '∴', Reply: '“' }
-export const glyph = (n: Node): string => (n.kind === 'note' ? (NOTE_GLYPH[n.name] ?? '') : (TOOL_GLYPH[toolOp(n) ?? ''] ?? ''))
+export const glyph = (n: Node): string =>
+  n.kind === 'note' ? (NOTE_GLYPH[n.name] ?? '') : n.kind === 'event' && n.name === 'Steering' ? '↪' : (TOOL_GLYPH[toolOp(n) ?? ''] ?? '')

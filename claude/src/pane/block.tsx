@@ -22,9 +22,11 @@ export function block($: EngineInterface, c: Pane, n: Node, which: 'input' | 'ou
         ? which === 'input'
           ? 'INSTRUCTIONS'
           : 'SUMMARY'
-        : which === 'input'
-          ? 'INPUT'
-          : 'OUTPUT'
+        : n.kind === 'event' && n.name === 'Steering' && which === 'input'
+          ? 'MESSAGE'
+          : which === 'input'
+            ? 'INPUT'
+            : 'OUTPUT'
   const split = text.split('\n')
   const isOpen = c.whole.has(key)
   const visible = isOpen ? split : split.slice(0, LINES)

@@ -193,7 +193,9 @@ test('the size comes from the whole text, not the cut one, and reads in k and M'
 test('the newest prompt is on top, numbered by when it came', () => {
   const s = session(
     ev({ kind: 'prompt', arg: 'first ask' }),
+    ev({ kind: 'stop' }),
     ev({ kind: 'prompt', arg: 'second ask' }),
+    ev({ kind: 'stop' }),
     ev({ kind: 'prompt', arg: 'third ask' }),
   )
   const html = renderBody(s, view())
@@ -207,6 +209,7 @@ test('a folded prompt hides its calls and its time axis; the open one keeps them
     ev({ kind: 'prompt', arg: 'old ask' }),
     ev({ kind: 'tool_pre', tool: 'OldTool', toolUseId: 'a' }),
     ev({ kind: 'tool_post', tool: 'OldTool', toolUseId: 'a', output: 'x' }),
+    ev({ kind: 'stop' }),
     ev({ kind: 'prompt', arg: 'new ask' }),
     ev({ kind: 'tool_pre', tool: 'NewTool', toolUseId: 'b' }),
   )

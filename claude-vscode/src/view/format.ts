@@ -58,7 +58,9 @@ export const icon = (n: Node): string =>
   n.kind === 'event'
     ? n.name === 'Compact'
       ? '🗜️'
-      : '⚠️'
+      : n.name === 'Steering'
+        ? '🧭'
+        : '⚠️'
     : n.kind === 'note'
       ? (NOTE_ICON[n.name] ?? '💭')
       : n.kind === 'tool'

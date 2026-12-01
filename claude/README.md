@@ -29,7 +29,7 @@ Part of [Agent Call Stack](https://github.com/Rickedb/agent-call-stack#readme), 
 - The model each prompt and subagent ran on, and the tokens the API counted (with the cache split).
 - Which calls you were asked to approve, were refused, or ran unasked.
 - What each call involved (files, commands, searches, addresses), its duration, its output size and whether it failed.
-- A summary of every finished prompt, with a markdown copy; errors and compactions as rows of their own.
+- A summary of every finished prompt, with a markdown copy; errors, compactions and steering messages (sent mid-prompt) as rows of their own.
 
 ## A tour
 

@@ -49,6 +49,9 @@ export const settle = (was: Node, failed: boolean, end: number): Partial<Node> =
  * result whose call was not seen (hooks installed while it ran), and for a permission
  * request, which names the tool and its arguments but not the call.
  */
+/** A message this soon after the last event steers the prompt that is running; after a longer quiet it is a prompt of its own. */
+const STEER_WITHIN_MS = 10 * 60_000
+
 export class Session {
   nodes: Node[] = []
   root = ''
@@ -57,6 +60,8 @@ export class Session {
   transcript?: string
   firstT = 0
   lastT = 0
+  /** When the event before the one being folded came: a message sent soon after it steers the prompt. */
+  private prevT = 0
   /** True once what came before the hooks was read back from the transcript. */
   historyDone = false
   private firstKind?: EvKind
@@ -143,6 +148,7 @@ export class Session {
       this.firstT = ev.t
       this.firstKind = ev.kind
     }
+    this.prevT = this.lastT
     this.lastT = Math.max(this.lastT, ev.t)
     if (ev.cwd && !this.cwd) this.cwd = ev.cwd
     if (ev.transcript) this.transcript = ev.transcript
@@ -217,6 +223,21 @@ export class Session {
       delete prev.end
       return
     }
+    // A message sent while the prompt still works on its answer steers it: a row inside the prompt, not a new
+    // prompt. When nothing has happened for a while the prompt is taken as left behind (its `Stop` never came).
+    if (prev && prev.kind === 'prompt' && prev.status === 'run' && ev.t - this.prevT < STEER_WITHIN_MS) {
+      this.add({
+        parent: prev.id,
+        kind: 'event',
+        name: 'Steering',
+        arg: ev.arg ?? '',
+        status: 'ok',
+        start: ev.t,
+        end: ev.t,
+        ...texts(ev, 'input'),
+      })
+      return
+    }
     this.finishRoot(ev.t, 'ok')
     this.root = this.add({
       kind: 'prompt',
@@ -238,6 +259,7 @@ export class Session {
     let p: Node | undefined
     for (const n of this.nodes) if (n.kind === 'prompt' && n.start <= t && (!p || n.start >= p.start)) p = n
     if (!p || this.stopped.has(p.id) || p.why === 'interrupted') return
+    this.promoteSteer(p, t)
     if (p.id === this.root && p.status === 'run') this.finishRoot(t, 'err', {}, 'interrupted')
     const below = new Set([p.id])
     for (const n of this.nodes) if (n.parent && below.has(n.parent)) below.add(n.id)
@@ -254,6 +276,23 @@ export class Session {
     p.status = 'err'
     p.end = Math.max(p.start, t)
     p.why = 'interrupted'
+  }
+
+  // A message sent after the cancel was drawn as a steer of the cancelled prompt, as nothing yet told of the
+  // cancel. It is the next prompt: it becomes one, and takes the rows that came after it.
+  private promoteSteer(p: Node, t: number): void {
+    const next = this.nodes.find(n => n.kind === 'event' && n.name === 'Steering' && n.parent === p.id && n.start >= t)
+    if (!next) return
+    Object.assign(next, { kind: 'prompt', name: 'Prompt', parent: undefined })
+    for (const n of this.nodes) if (n.parent === p.id && n.id !== next.id && n.start >= next.start) n.parent = next.id
+    if (this.root === p.id) this.root = next.id
+    else {
+      const below = this.nodes.filter(n => n.parent === next.id)
+      next.end = Math.max(next.start, ...below.map(n => n.end ?? n.start))
+    }
+    next.status = this.root === next.id ? 'run' : 'ok'
+    if (this.root !== next.id) return
+    delete next.end
   }
 
   private stop(ev: Ev): void {

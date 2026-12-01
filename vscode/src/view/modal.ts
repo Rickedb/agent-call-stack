@@ -54,6 +54,7 @@ export const modal = (c: Ctx, n: Node): string => {
               : ''
           }
         </div>
+        ${n.name === 'Steering' && n.kind === 'event' ? '<div class="mnote dim">you sent this while the prompt was running, to steer it</div>' : ''}
         ${n.kind === 'note' ? '<div class="mnote dim">read from the transcript: its time is the model\'s, from the line before it to this one</div>' : ''}
         ${sequenceHtml(n)}
         ${block(c, n, 'input')}

@@ -192,10 +192,11 @@ test('a prompt the hooks left open is ended as interrupted at the cancel the tra
   const s = new Session('s')
   s.apply({ v: 1, t: ms(0), sid: 's', kind: 'prompt', arg: 'long job', transcript: file })
   s.apply({ v: 1, t: ms(2), sid: 's', kind: 'tool_pre', tool: 'Bash', toolUseId: 'b1', arg: 'sleep 60' })
-  // The next prompt began later, and closed the first as done; the session end closed nothing more.
+  // The next message came later: with nothing yet telling of a cancel, it is drawn as a steer of the first prompt.
   s.apply({ v: 1, t: ms(120), sid: 's', kind: 'prompt', arg: 'next', transcript: file })
   const first = s.nodes.find(n => n.kind === 'prompt') as Node
-  assert.equal(first.status, 'ok')
+  assert.equal(first.status, 'run')
+  assert.equal(s.nodes.filter(n => n.kind === 'prompt').length, 1)
   new TranscriptReader().apply(s)
   assert.deepEqual([first.status, first.why, first.end], ['err', 'interrupted', ms(6)])
   const call = s.nodes.find(n => n.kind === 'tool') as Node

@@ -137,6 +137,22 @@ export const recording = (on: On) => {
       }
     }
     if (e.agentId === undefined) {
+      // A message sent while the prompt still works on its answer steers it: a row inside the prompt, not a new
+      // prompt. The engine tells of a cancel at once, so a prompt that was cancelled is no longer running.
+      const prev = await readRoot($)
+      const running = prev ? (await readNodes($)).find(n => n.id === prev && n.kind === 'prompt' && n.status === 'run') : undefined
+      if (prev && running && e.text) {
+        const id = `s:${e.turnId}`
+        joined.set(e.turnId, prev)
+        await guard($, 'steering', async () => {
+          const text = await keep($, id, 'input', e.text)
+          const now = Date.now()
+          await updateNodes($, list =>
+            upsert(list, { id, parent: prev, kind: 'event', name: 'Steering', arg: clip(e.text, 160), status: 'ok', start: now, end: now, ...text }),
+          )
+        })
+        return next(e)
+      }
       await guard($, 'prompt', async () => {
         const text = await keep($, e.turnId, 'input', e.text)
         await setRoot($, e.turnId)

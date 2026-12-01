@@ -102,11 +102,13 @@ test('two prompts draw one after the other, with no paging', async ($, on) => {
   on('clock.every', () => ({ value: null }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  on('turn.complete', (_, e) => ({ text: e.answer ?? '' }))
   on('tool.call', () => ({ result: {}, text: 'ok' }))
 
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.turn.start({ text: 'first ask', turnId: 'p1' })
   await $.tool.call({ tool: 'Bash', command: 'ls' })
+  await $.turn.complete({ turnId: 'p1', reason: 'answer', answer: 'done' } as never)
   await $.turn.start({ text: 'second ask', turnId: 'p2' })
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
@@ -127,6 +129,39 @@ test('two prompts draw one after the other, with no paging', async ($, on) => {
   await ui.press({ key: 'fold:p1' })
   expect(await ui.find({ type: 'Button', text: /\bls\b/ })).toBeDefined()
   await ui.unmount()
+})
+
+test('a message sent while a prompt runs is a Steering row inside it, and one sent after the prompt ended is a new prompt', async ($, on) => {
+  on('command.register', () => ({ value: { command: 'call-stack' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('clock.every', () => ({ value: null }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  on('turn.complete', (_, e) => ({ text: e.answer ?? '' }))
+  on('tool.call', () => ({ result: {}, text: 'ok' }))
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.turn.start({ text: 'first ask', turnId: 'p1' })
+  await $.tool.call({ tool: 'Bash', command: 'ls' })
+  await $.turn.start({ text: 'also check the tests', turnId: 'p2' })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  // One prompt, with the steering message inside it.
+  const opens = (await ui.findAll({ type: 'Button' })).map(b => b.key).filter(k => k?.startsWith('open:'))
+  expect(opens).toContain('open:p1')
+  expect(opens).toContain('open:s:p2')
+  expect(opens).not.toContain('open:p2')
+  expect(await ui.find({ type: 'Text', text: /Steering/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /also check the tests/ })).toBeDefined()
+  await ui.unmount()
+
+  // Once it has ended, the next message is a prompt of its own.
+  await $.turn.complete({ turnId: 'p1', reason: 'answer', answer: 'done' } as never)
+  await $.turn.start({ text: 'a new ask', turnId: 'p3' })
+  const ui2 = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const opens2 = (await ui2.findAll({ type: 'Button' })).map(b => b.key).filter(k => k?.startsWith('open:'))
+  expect(opens2).toEqual(['open:p3', 'open:p1'])
+  await ui2.unmount()
 })
 
 test('a long result is cut in the state and kept whole in a file', async ($, on) => {

@@ -26,7 +26,9 @@ export const block = (c: Ctx, n: Node, which: 'input' | 'output'): string => {
       ? n.name.toUpperCase()
       : n.kind === 'event' && n.name === 'Compact' && which === 'input'
         ? 'INSTRUCTIONS'
-        : which === 'input'
+        : n.kind === 'event' && n.name === 'Steering' && which === 'input'
+          ? 'MESSAGE'
+          : which === 'input'
           ? 'INPUT'
           : 'OUTPUT'
   const attrs = `data-id="${esc(n.id)}" data-which="${which}"`
