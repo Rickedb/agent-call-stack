@@ -33,6 +33,8 @@ export class ParsedTranscript {
   aborts: number[] = []
   /** The model each assistant message came from, in order: the one that ran, not the one picked in the chat. */
   models: { t: number; model: string; agentId?: string }[] = []
+  /** What the person sent while a prompt ran (`delivery: steering`): the hooks do not fire for it, the log tells. */
+  steers: { id: string; t: number; text: string; len: number }[] = []
   /** The tokens the API reported for each call, with when and for which subagent (none for the prompt's own). */
   usages: { t: number; usage: Usage; agentId?: string }[] = []
   offset = 0
@@ -71,6 +73,15 @@ export class ParsedTranscript {
       if (typeof data.model === 'string' && data.model) this.models.push({ t, model: data.model, ...(agentId ? { agentId } : {}) })
       this.add(id, 'Thinking', data.reasoningText, start, t, agentId)
       this.add(id, 'Reply', data.content, start, t, agentId)
+    }
+    // A message sent while the prompt works (a steer): not a prompt, and no hook tells of it.
+    if (value.type === 'user.message' && isRec(value.data) && value.data.delivery === 'steering' && !value.data.source && !value.agentId) {
+      const key = `steer:${typeof value.id === 'string' ? value.id : t}`
+      const text = typeof value.data.content === 'string' ? value.data.content : ''
+      if (text.trim() && !this.seen.has(key)) {
+        this.seen.add(key)
+        this.steers.push({ id: key, t, text: text.slice(0, NOTE_KEEP), len: text.length })
+      }
     }
     // What a call cost, as the API counted it. Its input holds what the cache served and wrote, so those come off.
     if (value.type === 'session.usage_record' && isRec(value.data) && isRec(value.data.usage)) {
@@ -114,6 +125,19 @@ const noteRow = (n: Note, parent: string): Node => ({
   end: n.t,
   output: n.text,
   outputLen: n.len,
+})
+
+const steerRow = (m: { id: string; t: number; text: string; len: number }, parent: string): Node => ({
+  id: `${parent}:${m.id}`,
+  parent,
+  kind: 'event',
+  name: 'Steering',
+  arg: clip(m.text, 160),
+  status: 'ok',
+  start: m.t,
+  end: m.t,
+  input: m.text,
+  inputLen: m.len,
 })
 
 const sum = (list: Usage[]): Usage | undefined =>
@@ -185,6 +209,12 @@ export class TranscriptReader {
         const to = next ? next.start - 1000 : Infinity
         const ran = main.models.find(m => !m.agentId && m.t >= from && m.t < to)
         if (ran) p.model = ran.model
+        // What was sent while it ran: a Steering row, unless a hook already drew that message.
+        for (const m of main.steers) {
+          if (m.t < from || m.t >= to) continue
+          const drawn = s.nodes.some(n => n.kind === 'event' && n.name === 'Steering' && n.parent === p.id && Math.abs(n.start - m.t) < 5000 && n.arg === clip(m.text, 160))
+          if (!drawn) notes.push(steerRow(m, p.id))
+        }
         const used = sum(main.usages.filter(u => !u.agentId && u.t >= from && u.t < to).map(u => u.usage))
         if (used) p.usage = used
         for (const n of own) {

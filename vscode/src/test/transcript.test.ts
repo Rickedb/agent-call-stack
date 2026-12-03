@@ -263,3 +263,48 @@ test("the tokens the API reported are read from the agent's log, the cache taken
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test("a message sent while a prompt runs (delivery steering) is a Steering row in the log's prompt, once, and not when a hook drew it", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'copilot-transcript-'))
+  try {
+    const transcript = path.join(dir, 'session.jsonl')
+    const msg = (timestamp: string, id: string, data: object) =>
+      JSON.stringify({ id, type: 'user.message', timestamp: `2026-01-01T00:00:${timestamp}Z`, data })
+    const text = lines(
+      msg('01.000', 'u0', { content: 'first', delivery: 'idle' }),
+      msg('04.000', 'u1', { content: 'also check the tests', delivery: 'steering', turnId: '1' }),
+      msg('05.000', 'u2', { content: 'a subagent task', delivery: 'steering', source: 'agent-x' }),
+      msg('12.000', 'u3', { content: 'queued one', delivery: 'queued' }),
+    )
+    fs.writeFileSync(transcript, text)
+    const build = () => {
+      const s = new Session('s')
+      const ev = (kind: Ev['kind'], t: string, more: Partial<Ev> = {}): Ev => ({ v: 1, sid: 's', kind, t: T(t), ...more })
+      s.apply(ev('prompt', '01.000', { arg: 'first' }))
+      s.apply(ev('stop', '08.000', { transcript }))
+      s.apply(ev('prompt', '12.000', { arg: 'queued one' }))
+      s.apply(ev('stop', '15.000', { transcript }))
+      return s
+    }
+    const s = build()
+    const reader = new TranscriptReader()
+    reader.apply(s)
+    reader.apply(s)
+    const [first, second] = s.nodes.filter(n => n.kind === 'prompt') as [Node, Node]
+    const steers = s.nodes.filter(n => n.name === 'Steering')
+    assert.equal(steers.length, 1)
+    assert.deepEqual([steers[0]?.parent, steers[0]?.arg, steers[0]?.input, steers[0]?.kind], [first.id, 'also check the tests', 'also check the tests', 'event'])
+    assert.equal(s.nodes.filter(n => n.parent === second.id && n.name === 'Steering').length, 0)
+
+    // A host whose hooks do tell of the message drew it already: it is not drawn twice.
+    const hooked = new Session('s')
+    const ev = (kind: Ev['kind'], t: string, more: Partial<Ev> = {}): Ev => ({ v: 1, sid: 's', kind, t: T(t), ...more })
+    hooked.apply(ev('prompt', '01.000', { arg: 'first' }))
+    hooked.apply(ev('prompt', '04.100', { arg: 'also check the tests' }))
+    hooked.apply(ev('stop', '08.000', { transcript }))
+    new TranscriptReader().apply(hooked)
+    assert.equal(hooked.nodes.filter(n => n.name === 'Steering').length, 1)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
