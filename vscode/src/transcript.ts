@@ -163,7 +163,7 @@ export class TranscriptReader {
     const mainPath = [...prompts].reverse().find(p => p.transcript)?.transcript ?? sessionLog(s.id)
     const main = mainPath ? this.read(mainPath) : undefined
     if (main) {
-      for (const t of main.aborts) s.interrupt(t)
+      for (const t of main.aborts) if (s.cancelSettled(t, Date.now())) s.interrupt(t)
       const own = main.notes
       // The model that ran, from the log: a subagent by its id, a prompt by the first reply inside its time.
       const agentModel = new Map<string, string>()

@@ -51,6 +51,8 @@ export const settle = (was: Node, failed: boolean, end: number): Partial<Node> =
  */
 /** A message this soon after the last event steers the prompt that is running; after a longer quiet it is a prompt of its own. */
 const STEER_WITHIN_MS = 10 * 60_000
+/** A message sent this soon after a cancel steers the prompt (the chat cancels the request and sends it at once). */
+export const STEER_AFTER_CANCEL_MS = 3000
 
 export class Session {
   nodes: Node[] = []
@@ -259,6 +261,10 @@ export class Session {
     let p: Node | undefined
     for (const n of this.nodes) if (n.kind === 'prompt' && n.start <= t && (!p || n.start >= p.start)) p = n
     if (!p || this.stopped.has(p.id) || p.why === 'interrupted') return
+    // The chat steers a prompt by cancelling its request and sending the message at once: the prompt goes on, and
+    // the message is a steer of it. A message sent long after the cancel is the next prompt.
+    const steer = this.steerAfter(p, t)
+    if (steer && steer.start - t <= STEER_AFTER_CANCEL_MS) return
     this.promoteSteer(p, t)
     if (p.id === this.root && p.status === 'run') this.finishRoot(t, 'err', {}, 'interrupted')
     const below = new Set([p.id])
@@ -278,10 +284,23 @@ export class Session {
     p.why = 'interrupted'
   }
 
+  /** The first steer of a prompt sent at or after `t`. */
+  private steerAfter(p: Node, t: number): Node | undefined {
+    return this.nodes.find(n => n.kind === 'event' && n.name === 'Steering' && n.parent === p.id && n.start >= t)
+  }
+
+  /**
+   * Whether a cancel at `t` can be acted on: a message that steers the prompt follows the cancel at once, so
+   * until that moment has passed the cancel might be half of a steer.
+   */
+  cancelSettled(t: number, now: number): boolean {
+    return now - t >= STEER_AFTER_CANCEL_MS || this.lastT - t >= STEER_AFTER_CANCEL_MS
+  }
+
   // A message sent after the cancel was drawn as a steer of the cancelled prompt, as nothing yet told of the
   // cancel. It is the next prompt: it becomes one, and takes the rows that came after it.
   private promoteSteer(p: Node, t: number): void {
-    const next = this.nodes.find(n => n.kind === 'event' && n.name === 'Steering' && n.parent === p.id && n.start >= t)
+    const next = this.steerAfter(p, t)
     if (!next) return
     Object.assign(next, { kind: 'prompt', name: 'Prompt', parent: undefined })
     for (const n of this.nodes) if (n.parent === p.id && n.id !== next.id && n.start >= next.start) n.parent = next.id

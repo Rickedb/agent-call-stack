@@ -177,17 +177,18 @@ test('a file call keeps its whole path and gets a relative one for its row, from
   assert.equal(b?.argShort, undefined)
 })
 
-test('a cancel that is read after the next message was sent makes that message a prompt, with what came after it', () => {
+test('a message sent long after a cancel is read becomes a prompt, with what came after it', () => {
+  const at = (ms: number, e: Parameters<typeof ev>[0]) => ({ ...ev(e), t: 5_000_000 + ms })
   const s = run(
-    ev({ kind: 'prompt', arg: 'first' }),
-    ev({ kind: 'tool_pre', tool: 'Bash', arg: 'sleep', toolUseId: 'u1' }),
-    ev({ kind: 'prompt', arg: 'second' }),
-    ev({ kind: 'tool_pre', tool: 'Read', arg: 'a.ts', toolUseId: 'u2' }),
+    at(0, { kind: 'prompt', arg: 'first' }),
+    at(100, { kind: 'tool_pre', tool: 'Bash', arg: 'sleep', toolUseId: 'u1' }),
+    at(10_000, { kind: 'prompt', arg: 'second' }),
+    at(10_100, { kind: 'tool_pre', tool: 'Read', arg: 'a.ts', toolUseId: 'u2' }),
   )
   const first = s.nodes[0] as NonNullable<(typeof s.nodes)[0]>
   // Nothing yet tells of a cancel: the second message is drawn as a steer of the first prompt.
   assert.deepEqual(s.nodes.map(n => [n.kind, n.name]), [['prompt', 'Prompt'], ['tool', 'Bash'], ['event', 'Steering'], ['tool', 'Read']])
-  const cancelAt = first.start + 15
+  const cancelAt = first.start + 500
   s.interrupt(cancelAt)
   assert.deepEqual([first.status, first.why, first.end], ['err', 'interrupted', cancelAt])
   assert.deepEqual([byName(s, 'Bash')?.status, byName(s, 'Bash')?.end], ['err', cancelAt])
@@ -200,6 +201,26 @@ test('a cancel that is read after the next message was sent makes that message a
   // Told again, it changes nothing.
   s.interrupt(cancelAt)
   assert.equal(s.nodes.filter(n => n.kind === 'prompt').length, 2)
+})
+
+test('a cancel that a message follows at once is how the chat steers: the prompt goes on, and the message is in it', () => {
+  const at = (ms: number, e: Parameters<typeof ev>[0]) => ({ ...ev(e), t: 5_000_000 + ms })
+  const s = run(
+    at(0, { kind: 'prompt', arg: 'read a file' }),
+    at(100, { kind: 'tool_pre', tool: 'view', arg: 'a.ts', toolUseId: 'u1' }),
+    // The chat cancels the request, and sends the new message half a second later.
+    at(4500, { kind: 'prompt', arg: 'actually read two files', input: 'actually read two files' }),
+    at(4600, { kind: 'tool_pre', tool: 'view', arg: 'b.ts', toolUseId: 'u2' }),
+  )
+  const first = s.nodes[0] as NonNullable<(typeof s.nodes)[0]>
+  s.interrupt(5_000_000 + 4000)
+  assert.deepEqual([first.status, first.why], ['run', undefined])
+  assert.equal(s.nodes.filter(n => n.kind === 'prompt').length, 1)
+  assert.deepEqual(s.nodes.map(n => n.name), ['Prompt', 'view', 'Steering', 'view'])
+  assert.ok(s.nodes.filter(n => n.name === 'view').every(n => n.parent === first.id))
+  // Settled: not before a steer could follow.
+  assert.equal(s.cancelSettled(5_000_000 + 4000, 5_000_000 + 5000), false)
+  assert.equal(s.cancelSettled(5_000_000 + 4000, 5_000_000 + 7500), true)
 })
 
 test('a message sent while a prompt runs is a Steering row inside it, not a new prompt', () => {

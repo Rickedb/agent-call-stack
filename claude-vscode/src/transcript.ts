@@ -335,6 +335,6 @@ export class TranscriptReader {
       if (t) agents.set(a.transcript, t)
     }
     assign(s, main, agents)
-    for (const t of main?.interrupts ?? []) s.interrupt(t)
+    for (const t of main?.interrupts ?? []) if (s.cancelSettled(t, Date.now())) s.interrupt(t)
   }
 }
