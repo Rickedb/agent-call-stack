@@ -5,6 +5,7 @@ import { clip, describe, failureWord, fmtTokens, summarize } from './format'
 import { shortArg } from './names'
 import { touchOf } from './touch'
 import { addUsage, guard, keep, patch, patchPerm, settle, upsert } from './nodes'
+import { isSteer } from './steer'
 import { foldIds, readNodes, readRoot, setRoot, updateNodes } from './state'
 
 // Says which model a row ran on; nothing is written when it is already said, since
@@ -121,9 +122,36 @@ async function ranFor($: EngineInterface, id: string, ms: number | undefined) {
   await updateNodes($, list => patchPerm(list, id, { ran: ms }))
 }
 
+// A message the person sent while the prompt works: a row inside the prompt, with its text. One seen twice
+// (as a prompt typed over the turn, then as a turn that started) is drawn once.
+const addSteer = async ($: EngineInterface, parent: string, key: string, text: string): Promise<void> => {
+  const now = Date.now()
+  const arg = clip(text, 160)
+  const was = (await readNodes($)).some(n => n.parent === parent && n.name === 'Steering' && n.arg === arg && now - n.start < 5000)
+  if (was) return
+  const id = `s:${key}`
+  const kept = await keep($, id, 'input', text)
+  await updateNodes($, list => upsert(list, { id, parent, kind: 'event', name: 'Steering', arg, status: 'ok', start: now, end: now, ...kept }))
+}
+
 // What is seen of the work, as it happens: a prompt, a subagent, a tool call
 // and its result, each a row in the state.
 export const recording = (on: On) => {
+  // A prompt typed over a running turn with a plain Enter steers it: the engine hands it to the turn, and the
+  // hook sees it here, with the id of the turn it was typed over (one the person asked to wait has its own turn).
+  on('prompt.submit', async ($, e, next) => {
+    const out = await next(e)
+    if (isSteer(e) && e.turnId && 'text' in out) {
+      const turnId = e.turnId
+      await guard($, 'steering', async () => {
+        const id = rowOf(turnId)
+        const row = (await readNodes($)).find(n => n.id === id && n.kind === 'prompt' && n.status === 'run')
+        if (row) await addSteer($, row.id, `${turnId}:${Date.now()}`, e.text)
+      })
+    }
+    return out
+  })
+
   on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined && NOTIFICATION.test(e.text ?? '')) {
       // A background subagent's result: the prompt that started it goes on, it is not a new one.
@@ -142,15 +170,8 @@ export const recording = (on: On) => {
       const prev = await readRoot($)
       const running = prev ? (await readNodes($)).find(n => n.id === prev && n.kind === 'prompt' && n.status === 'run') : undefined
       if (prev && running && e.text) {
-        const id = `s:${e.turnId}`
         joined.set(e.turnId, prev)
-        await guard($, 'steering', async () => {
-          const text = await keep($, id, 'input', e.text)
-          const now = Date.now()
-          await updateNodes($, list =>
-            upsert(list, { id, parent: prev, kind: 'event', name: 'Steering', arg: clip(e.text, 160), status: 'ok', start: now, end: now, ...text }),
-          )
-        })
+        await guard($, 'steering', () => addSteer($, prev, e.turnId, e.text))
         return next(e)
       }
       await guard($, 'prompt', async () => {

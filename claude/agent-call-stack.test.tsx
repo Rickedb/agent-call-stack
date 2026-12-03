@@ -5,6 +5,7 @@ import { modelOf, reportOf } from './src/stats'
 import { touchOf } from './src/touch'
 import { argOf, relativeTo, sequenceOf, shellKind, shellOf, shortArg, stepsOf, toolArg, toolName } from './src/names'
 import { glyph } from './src/pane/theme'
+import { isSteer } from './src/steer'
 
 const PANE = {
   plugin: 'agent-call-stack',
@@ -162,6 +163,20 @@ test('a message sent while a prompt runs is a Steering row inside it, and one se
   const opens2 = (await ui2.findAll({ type: 'Button' })).map(b => b.key).filter(k => k?.startsWith('open:'))
   expect(opens2).toEqual(['open:p3', 'open:p1'])
   await ui2.unmount()
+})
+
+test('a prompt typed over a running turn with a plain Enter is a steer; any other prompt is not', () => {
+  const typed = { text: 'also check the tests', turnId: 't1', wait: false, origin: { kind: 'composer' } }
+  expect(isSteer(typed)).toBe(true)
+  expect(isSteer({ ...typed, origin: { kind: 'bridge' } })).toBe(true)
+  // Asked to wait its turn, typed while idle, blank, a command, hidden, or not the person's: a prompt of its own.
+  expect(isSteer({ ...typed, wait: true })).toBe(false)
+  expect(isSteer({ ...typed, turnId: undefined })).toBe(false)
+  expect(isSteer({ ...typed, text: '  ' })).toBe(false)
+  expect(isSteer({ ...typed, command: { name: 'x', args: '' } })).toBe(false)
+  expect(isSteer({ ...typed, isMeta: true })).toBe(false)
+  expect(isSteer({ ...typed, origin: { kind: 'task-notification' } })).toBe(false)
+  expect(isSteer({ ...typed, origin: { kind: 'plugin' } })).toBe(false)
 })
 
 test('a long result is cut in the state and kept whole in a file', async ($, on) => {
