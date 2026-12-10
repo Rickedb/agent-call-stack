@@ -121,3 +121,16 @@ test('"Show all" still works inside the modal', () => {
   assert.match(renderBody(s, view({ selected: id })), /Show all 50 lines/)
   assert.match(renderBody(s, view({ selected: id, shown: new Set([`${id}:output`]) })), /line 49/)
 })
+
+test('a skill call\'s modal has a button that opens the skill file; another call has none', () => {
+  const s = session(
+    ev({ kind: 'prompt', arg: 'ask', input: 'ask' }),
+    ev({ kind: 'tool_pre', tool: 'Skill', toolUseId: 'k', arg: 'my-skill', input: 'skill: my-skill' }),
+    ev({ kind: 'tool_post', tool: 'Skill', toolUseId: 'k', output: 'Launching skill' }),
+    ev({ kind: 'tool_pre', tool: 'Bash', toolUseId: 'b', arg: 'ls', input: 'command: ls' }),
+    ev({ kind: 'tool_post', tool: 'Bash', toolUseId: 'b', output: 'x' }),
+  )
+  const html = (name: string) => renderBody(s, view({ selected: find(s, name) }))
+  assert.match(html('Skill'), /data-act="openSkill" data-id="[^"]+"[^>]*>Open skill file</)
+  assert.doesNotMatch(html('Bash'), /openSkill/)
+})

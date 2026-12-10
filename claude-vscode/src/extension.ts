@@ -1,5 +1,6 @@
 import * as crypto from 'node:crypto'
 import * as fs from 'node:fs'
+import * as os from 'node:os'
 import * as path from 'node:path'
 import * as vscode from 'vscode'
 
@@ -18,13 +19,20 @@ import {
   type Scope,
 } from './hooks'
 import type { Session } from './model'
+import { isSkill, skillOf } from './names'
 import { dataDir } from './record'
 import { foldableIds, isRunning, renderBody, summaryMarkdown } from './render'
+import { baseOf, findSkillFile, type SkillIo } from './skillfile'
 import { EventStore } from './store'
 import { TranscriptReader } from './transcript'
 
 const VIEW = 'agentCallStackClaude.view'
 
+/** What finding a skill's file asks of the machine, from Node's `fs`. */
+const nodeIo: SkillIo = {
+  exists: p => fs.promises.access(p).then(() => true, () => false),
+  list: d => fs.promises.readdir(d).catch(() => []),
+}
 const workspaceFolders = () => (vscode.workspace.workspaceFolders ?? []).map(f => f.uri.fsPath)
 
 const hasPrompt = (s: Session) => s.nodes.some(n => n.kind === 'prompt')
@@ -190,6 +198,21 @@ class CallStackView implements vscode.WebviewViewProvider {
           await vscode.env.clipboard.writeText(md)
           void vscode.window.setStatusBarMessage('Agent Call Stack: summary copied as markdown', 2000)
         }
+        return
+      }
+      case 'openSkill': {
+        if (!node || !isSkill(node)) return
+        const file = await findSkillFile(skillOf(node), {
+          io: nodeIo,
+          cwd: s?.cwd ?? workspaceFolders()[0],
+          home: os.homedir(),
+          base: baseOf(node.output),
+        })
+        if (!file) {
+          void vscode.window.showInformationMessage(`Agent Call Stack: no file found for the skill "${skillOf(node)}" (it may be built into the agent).`)
+          return
+        }
+        await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(file)), { preview: true })
         return
       }
       case 'copyTranscript': {

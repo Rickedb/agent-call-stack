@@ -98,6 +98,9 @@ export type Node = {
   compact?: Compact
   /** What a tool call touched. */
   touch?: Touch
+  /** For a skill call, once the person asked to open it: the file the skill was loaded from (empty when none was found), and its text. */
+  skillFile?: string
+  skillText?: string
   /** The file the conversation's transcript is kept in: the session's for a prompt, a subagent's own for it. */
   transcript?: string
 }

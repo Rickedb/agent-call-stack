@@ -8,13 +8,20 @@ import { ChatModelReader } from './chatmodels'
 import { collapseOlder } from './collapse'
 import { hookFile, installHookFile, installRecorder, refreshHookFile, removeHookFile, runtime, withLauncher, type Runtime } from './hooks'
 import type { Session } from './model'
+import { isSkill, skillOf } from './names'
 import { foldableIds, isRunning, renderBody, renderText, summaryMarkdown } from './render'
+import { baseOf, findSkillFile, type SkillIo } from './skillfile'
 import { EventStore } from './store'
 import { TranscriptReader } from './transcript'
 
 const VIEW = 'agentCallStack.view'
 const dataDir = () => process.env.AGENT_CALL_STACK_DIR || path.join(os.homedir(), '.copilot', 'agent-call-stack')
 
+/** What finding a skill's file asks of the machine, from Node's `fs`. */
+const nodeIo: SkillIo = {
+  exists: p => fs.promises.access(p).then(() => true, () => false),
+  list: d => fs.promises.readdir(d).catch(() => []),
+}
 const workspaceFolders = () => (vscode.workspace.workspaceFolders ?? []).map(f => f.uri.fsPath)
 
 const hasPrompt = (s: Session) => s.nodes.some(n => n.kind === 'prompt')
@@ -186,6 +193,21 @@ class CallStackView implements vscode.WebviewViewProvider {
           await vscode.env.clipboard.writeText(md)
           void vscode.window.setStatusBarMessage('Agent Call Stack: summary copied as markdown', 2000)
         }
+        return
+      }
+      case 'openSkill': {
+        if (!node || !isSkill(node)) return
+        const file = await findSkillFile(skillOf(node), {
+          io: nodeIo,
+          cwd: s?.cwd ?? workspaceFolders()[0],
+          home: os.homedir(),
+          base: baseOf(node.output),
+        })
+        if (!file) {
+          void vscode.window.showInformationMessage(`Agent Call Stack: no file found for the skill "${skillOf(node)}" (it may be built into the agent).`)
+          return
+        }
+        await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(file)), { preview: true })
         return
       }
       case 'copyTranscript': {

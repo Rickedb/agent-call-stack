@@ -1,5 +1,5 @@
 import type { Node } from '../types'
-import { toolName } from '../names'
+import { isSkill, skillOf, toolName } from '../names'
 import { callsOn, type Resource } from '../resources'
 import { block } from './blocks'
 import { sequenceHtml } from './sequence'
@@ -53,6 +53,11 @@ export const modal = (c: Ctx, n: Node): string => {
           ${
             n.transcript
               ? `<span class="mk">Transcript</span><span class="mv transcript"><span class="mono" title="${esc(n.transcript)}">${esc(n.transcript)}</span> ${button('copyTranscript', 'Copy path', `data-id="${esc(n.id)}"`, 'plain')}</span>`
+              : ''
+          }
+          ${
+            isSkill(n) && skillOf(n)
+              ? `<span class="mk">Skill</span><span class="mv transcript"><span class="mono">${esc(skillOf(n))}</span> ${button('openSkill', 'Open skill file', `data-id="${esc(n.id)}"`, 'plain')}</span>`
               : ''
           }
         </div>

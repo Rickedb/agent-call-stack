@@ -3,12 +3,31 @@ import type { EngineInterface } from 'claude-code'
 import type { Node } from '../../types'
 import { dur, modelName, tokExact, tokText } from '../format'
 import { modelOf } from '../stats'
-import { clearSelected } from '../state'
+import { baseOf, findSkillFile, type SkillIo } from '../skillfile'
+import { isSkill, skillOf } from '../names'
+import { clearSelected, updateNodes } from '../state'
 import { block } from './block'
 import type { Pane } from './context'
 import { sequence } from './sequence'
 import { compactLine, permLine } from './tags'
 import { mark, tint } from './theme'
+
+// What finding a skill's file asks of the machine, from the engine's own file system.
+const engineIo = ($: EngineInterface): SkillIo => ({
+  exists: p => $.fs.exists(p).catch(() => false),
+  list: d => $.fs.list(d).then(es => es.map(e => e.name), () => []),
+})
+
+// Looks for the file a skill was loaded from and keeps it, with its text, on the row. The engine has no way to open a
+// file in an editor, so the text shows in the details; none found keeps an empty path, which says so.
+async function openSkill($: EngineInterface, n: Node) {
+  const [cwd, home] = await Promise.all([$.session.cwd().catch(() => undefined), $.env.get('HOME').catch(() => undefined)])
+  const file = await findSkillFile(skillOf(n), { io: engineIo($), cwd: cwd || undefined, home: home || undefined, base: baseOf(n.output) })
+  const text = file ? await $.fs.read(file).catch(() => undefined) : undefined
+  await updateNodes($, list =>
+    list.map(x => (x.id === n.id ? { ...x, skillFile: file && typeof text === 'string' ? file : '', skillText: typeof text === 'string' ? text : '' } : x)),
+  )
+}
 
 // What opens under a row: its state, timing, sizes, and its input and output.
 export function details($: EngineInterface, c: Pane, n: Node, t0: number, t1: number) {
@@ -71,6 +90,27 @@ export function details($: EngineInterface, c: Pane, n: Node, t0: number, t1: nu
           </Button>
         </Box>
       ) : null}
+      {isSkill(n) && skillOf(n) ? (
+        <Box gap={1}>
+          {n.skillFile ? (
+            <>
+              <Box flexShrink={1} overflow="hidden">
+                <Text dimColor wrap="truncate-start">{`skill file ${n.skillFile}`}</Text>
+              </Box>
+              <Button key={`copy-skill:${n.id}`} plain onPress={p => void $.ui.copy({ text: n.skillFile ?? '', surface: p.surface })}>
+                Copy skill path
+              </Button>
+            </>
+          ) : n.skillFile === '' ? (
+            <Text dimColor>no file found for this skill (it may be built into Claude Code)</Text>
+          ) : (
+            <Button key={`open-skill:${n.id}`} plain onPress={() => void openSkill($, n)}>
+              Open skill file
+            </Button>
+          )}
+        </Box>
+      ) : null}
+      {n.skillText ? block($, c, n, 'skill') : null}
       {sequence(c, n)}
       {block($, c, n, 'input')}
       {block($, c, n, 'output')}

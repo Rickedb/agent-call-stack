@@ -7,16 +7,18 @@ import type { Pane } from './context'
 
 // One text of a call, drawn whole and wrapped; the first lines until
 // "Show all". A cut text says so, and where the whole is.
-export function block($: EngineInterface, c: Pane, n: Node, which: 'input' | 'output') {
+export function block($: EngineInterface, c: Pane, n: Node, which: 'input' | 'output' | 'skill') {
   const { Box, Text, Button } = c.els
-  const text = which === 'input' ? n.input : n.output
+  const text = which === 'skill' ? n.skillText : which === 'input' ? n.input : n.output
   if (!text) return null
-  const len = (which === 'input' ? n.inputLen : n.outputLen) ?? text.length
-  const file = which === 'input' ? n.inputFile : n.outputFile
+  const len = (which === 'skill' ? undefined : which === 'input' ? n.inputLen : n.outputLen) ?? text.length
+  const file = which === 'skill' ? undefined : which === 'input' ? n.inputFile : n.outputFile
   const key = `${n.id}:${which}`
   // A compaction's input is what it was told to keep, its output the summary it left.
   const label =
-    n.kind === 'note'
+    which === 'skill'
+      ? 'SKILL FILE'
+      : n.kind === 'note'
       ? n.name.toUpperCase()
       : n.kind === 'event' && n.name === 'Compact'
         ? which === 'input'
