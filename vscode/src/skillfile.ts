@@ -91,3 +91,34 @@ export async function findSkillFile(
 /** The folder a skill's result says it was loaded from (`Base directory for this skill: ...`). */
 export const baseOf = (output: string | undefined): string | undefined =>
   /Base directory for this skill:\s*(\S[^\n]*)/i.exec(output ?? '')?.[1]?.trim()
+
+/** What Claude Code gave the model when it loaded a skill: the folder it came from (none for a built-in) and the skill's text. */
+export type Expansion = { base?: string; text: string }
+
+const HEAD = /^Base directory for this skill:\s*(\S[^\n]*)\n+/i
+
+/**
+ * The skill a call loaded, as its transcript holds it: the line after the call's result is a message the
+ * agent wrote for the skill (it carries the call's id as `sourceToolUseID`), and its text is the skill's,
+ * under a `Base directory for this skill:` line when the skill is a file. The transcript is Claude Code's own
+ * format and not documented, so a line that does not fit is skipped. `text` may start or end half way through a line.
+ */
+export function expansionIn(text: string, toolUseId: string): Expansion | undefined {
+  const key = `"sourceToolUseID":"${toolUseId}"`
+  for (let at = text.indexOf(key); at >= 0; at = text.indexOf(key, at + key.length)) {
+    const from = text.lastIndexOf('\n', at) + 1
+    const nl = text.indexOf('\n', at)
+    // A line the text cuts is whole in another read.
+    if ((from === 0 && !text.startsWith('{')) || nl < 0) continue
+    try {
+      const content = (JSON.parse(text.slice(from, nl)) as { message?: { content?: unknown } }).message?.content
+      const body = typeof content === 'string' ? content : Array.isArray(content) ? content.map(b => (b as { text?: unknown })?.text).filter(t => typeof t === 'string').join('\n') : ''
+      if (!body) continue
+      const head = HEAD.exec(body)
+      return head ? { base: head[1]!.trim(), text: body.slice(head[0].length) } : { text: body }
+    } catch {
+      // Not a line of the shape: go on.
+    }
+  }
+  return undefined
+}

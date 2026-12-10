@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import type { Node } from '../../types'
 import { dur, modelName, tokExact, tokText } from '../format'
 import { modelOf } from '../stats'
-import { baseOf, findSkillFile, type SkillIo } from '../skillfile'
+import { baseOf, expansionIn, findSkillFile, type Expansion, type SkillIo } from '../skillfile'
 import { isSkill, skillOf } from '../names'
 import { clearSelected, updateNodes } from '../state'
 import { block } from './block'
@@ -18,15 +18,43 @@ const engineIo = ($: EngineInterface): SkillIo => ({
   list: d => $.fs.list(d).then(es => es.map(e => e.name), () => []),
 })
 
+// What the agent gave the model for a skill is in a transcript (the call's agent's, else the session's), under the id of
+// the call. Read from the end in pieces that overlap, since a read is bounded and a line may be long.
+const PIECE = 3 * 1024 * 1024
+const STEP = 2 * 1024 * 1024
+async function givenFor($: EngineInterface, list: Node[], n: Node): Promise<Expansion | undefined> {
+  const id = n.id.replace(/^t:/, '')
+  const files: string[] = []
+  const byId = new Map(list.map(x => [x.id, x]))
+  for (let x: Node | undefined = n; x; x = x.parent ? byId.get(x.parent) : undefined) if (x.transcript) files.push(x.transcript)
+  for (const file of [...new Set(files)]) {
+    const size = await $.fs.stat(file).then(st => st.size, () => 0)
+    for (let end = size; end > 0; end -= STEP) {
+      const offset = Math.max(0, end - PIECE)
+      const text = await $.fs.read(file, { offset, length: end - offset }).catch(() => undefined)
+      const found = typeof text === 'string' ? expansionIn(text, id) : undefined
+      if (found) return found
+      if (offset === 0) break
+    }
+  }
+  return undefined
+}
+
 // Looks for the file a skill was loaded from and keeps it, with its text, on the row. The engine has no way to open a
-// file in an editor, so the text shows in the details; none found keeps an empty path, which says so.
-async function openSkill($: EngineInterface, n: Node) {
+// file in an editor, so the text shows in the details. A skill that is no file (a built-in one) shows the text the
+// transcript holds; none found keeps an empty path, which says so.
+async function openSkill($: EngineInterface, list: Node[], n: Node) {
   const [cwd, home] = await Promise.all([$.session.cwd().catch(() => undefined), $.env.get('HOME').catch(() => undefined)])
-  const file = await findSkillFile(skillOf(n), { io: engineIo($), cwd: cwd || undefined, home: home || undefined, base: baseOf(n.output) })
-  const text = file ? await $.fs.read(file).catch(() => undefined) : undefined
-  await updateNodes($, list =>
-    list.map(x => (x.id === n.id ? { ...x, skillFile: file && typeof text === 'string' ? file : '', skillText: typeof text === 'string' ? text : '' } : x)),
-  )
+  const given = await givenFor($, list, n).catch(() => undefined)
+  const file = await findSkillFile(skillOf(n), { io: engineIo($), cwd: cwd || undefined, home: home || undefined, base: given?.base ?? baseOf(n.output) })
+  const read = file ? await $.fs.read(file).catch(() => undefined) : undefined
+  const fields =
+    file && typeof read === 'string'
+      ? { skillFile: file, skillText: read }
+      : given?.text
+        ? { skillFile: given.base ? `${given.base}/SKILL.md` : '(built into Claude Code)', skillText: given.text }
+        : { skillFile: '', skillText: '' }
+  await updateNodes($, all => all.map(x => (x.id === n.id ? { ...x, ...fields } : x)))
 }
 
 // What opens under a row: its state, timing, sizes, and its input and output.
@@ -95,16 +123,16 @@ export function details($: EngineInterface, c: Pane, n: Node, t0: number, t1: nu
           {n.skillFile ? (
             <>
               <Box flexShrink={1} overflow="hidden">
-                <Text dimColor wrap="truncate-start">{`skill file ${n.skillFile}`}</Text>
+                <Text dimColor wrap="truncate-start">{n.skillFile.startsWith('(') ? `skill ${n.skillFile}` : `skill file ${n.skillFile}`}</Text>
               </Box>
-              <Button key={`copy-skill:${n.id}`} plain onPress={p => void $.ui.copy({ text: n.skillFile ?? '', surface: p.surface })}>
-                Copy skill path
+              <Button key={`copy-skill:${n.id}`} plain onPress={p => void $.ui.copy({ text: n.skillText ?? '', surface: p.surface })}>
+                Copy skill text
               </Button>
             </>
           ) : n.skillFile === '' ? (
-            <Text dimColor>no file found for this skill (it may be built into Claude Code)</Text>
+            <Text dimColor>no file or text found for this skill</Text>
           ) : (
-            <Button key={`open-skill:${n.id}`} plain onPress={() => void openSkill($, n)}>
+            <Button key={`open-skill:${n.id}`} plain onPress={() => void openSkill($, c.list, n)}>
               Open skill file
             </Button>
           )}

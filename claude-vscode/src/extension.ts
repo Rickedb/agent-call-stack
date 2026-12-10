@@ -19,10 +19,11 @@ import {
   type Scope,
 } from './hooks'
 import type { Session } from './model'
+import type { Node } from './types'
 import { isSkill, skillOf } from './names'
 import { dataDir } from './record'
 import { foldableIds, isRunning, renderBody, summaryMarkdown } from './render'
-import { baseOf, findSkillFile, type SkillIo } from './skillfile'
+import { baseOf, expansionIn, findSkillFile, type Expansion, type SkillIo } from './skillfile'
 import { EventStore } from './store'
 import { TranscriptReader } from './transcript'
 
@@ -32,6 +33,19 @@ const VIEW = 'agentCallStackClaude.view'
 const nodeIo: SkillIo = {
   exists: p => fs.promises.access(p).then(() => true, () => false),
   list: d => fs.promises.readdir(d).catch(() => []),
+}
+/** The skill a call loaded, as the transcript of the call's agent (its subagent's, else the session's) holds it. */
+async function skillGiven(s: Session | undefined, node: Node): Promise<Expansion | undefined> {
+  const id = node.id.replace(/^t:/, '')
+  const files: string[] = []
+  for (let n: Node | undefined = node; n; n = n.parent ? s?.get(n.parent) : undefined) if (n.transcript) files.push(n.transcript)
+  if (s?.transcript) files.push(s.transcript)
+  for (const file of [...new Set(files)]) {
+    const text = await fs.promises.readFile(file, 'utf8').catch(() => '')
+    const found = text ? expansionIn(text, id) : undefined
+    if (found) return found
+  }
+  return undefined
 }
 const workspaceFolders = () => (vscode.workspace.workspaceFolders ?? []).map(f => f.uri.fsPath)
 
@@ -202,17 +216,22 @@ class CallStackView implements vscode.WebviewViewProvider {
       }
       case 'openSkill': {
         if (!node || !isSkill(node)) return
+        // What the agent gave the model for the skill is in the transcript: its folder, and its whole text (a built-in skill has no file).
+        const given = await skillGiven(s, node)
         const file = await findSkillFile(skillOf(node), {
           io: nodeIo,
           cwd: s?.cwd ?? workspaceFolders()[0],
           home: os.homedir(),
-          base: baseOf(node.output),
+          base: given?.base ?? baseOf(node.output),
         })
-        if (!file) {
-          void vscode.window.showInformationMessage(`Agent Call Stack: no file found for the skill "${skillOf(node)}" (it may be built into the agent).`)
-          return
+        if (file) {
+          await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(file)), { preview: true })
+        } else if (given?.text) {
+          const doc = await vscode.workspace.openTextDocument({ content: given.text, language: 'markdown' })
+          await vscode.window.showTextDocument(doc, { preview: true })
+        } else {
+          void vscode.window.showInformationMessage(`Agent Call Stack: no file or text found for the skill "${skillOf(node)}".`)
         }
-        await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(file)), { preview: true })
         return
       }
       case 'copyTranscript': {

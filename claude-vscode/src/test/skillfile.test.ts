@@ -4,7 +4,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { test } from 'node:test'
 
-import { baseOf, findSkillFile, splitSkill, type SkillIo } from '../skillfile'
+import { baseOf, expansionIn, findSkillFile, splitSkill, type SkillIo } from '../skillfile'
 
 const io: SkillIo = {
   exists: p => fs.promises.access(p).then(() => true, () => false),
@@ -45,4 +45,20 @@ test('a plugin skill name and the folder a result names', () => {
   assert.deepEqual(splitSkill('docs'), { plugin: '', skill: 'docs' })
   assert.equal(baseOf('Launching skill\nBase directory for this skill: /a/b\n\nbody'), '/a/b')
   assert.equal(baseOf('nothing'), undefined)
+})
+
+test('the text a skill call gave the model is read from the transcript by the call\'s id', () => {
+  const line = (id: string, text: string) =>
+    JSON.stringify({ type: 'user', isMeta: true, sourceToolUseID: id, message: { role: 'user', content: [{ type: 'text', text }] } })
+  const log = [
+    JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'k1', name: 'Skill' }] } }),
+    line('k0', 'other'),
+    line('k1', 'Base directory for this skill: /a/b\n\n# Title\nbody'),
+    line('k2', '# A built-in skill\nno folder'),
+  ].join('\n') + '\n'
+  assert.deepEqual(expansionIn(log, 'k1'), { base: '/a/b', text: '# Title\nbody' })
+  assert.deepEqual(expansionIn(log, 'k2'), { text: '# A built-in skill\nno folder' })
+  assert.equal(expansionIn(log, 'nope'), undefined)
+  // A line the text cuts at its end is not taken.
+  assert.equal(expansionIn(log.slice(0, log.lastIndexOf('\n', log.length - 2) + 20), 'k2'), undefined)
 })

@@ -17,7 +17,7 @@ export function block($: EngineInterface, c: Pane, n: Node, which: 'input' | 'ou
   // A compaction's input is what it was told to keep, its output the summary it left.
   const label =
     which === 'skill'
-      ? 'SKILL FILE'
+      ? 'SKILL'
       : n.kind === 'note'
       ? n.name.toUpperCase()
       : n.kind === 'event' && n.name === 'Compact'
